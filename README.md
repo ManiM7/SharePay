@@ -23,6 +23,8 @@ There is only one role: **user**. Every user has the same permissions.
 ```
 SharePay/
 ├── server/            Express REST API
+│   ├── sql/                 schema.sql (full setup) and reset.sql
+│   ├── scripts/reset.js     npm run reset: back to demo users only
 │   ├── src/index.js         server entry point
 │   ├── src/db.js            PostgreSQL connection pool
 │   ├── src/middleware/      x-user-id "logged in user" check
@@ -38,10 +40,11 @@ SharePay/
 ## Setup
 
 ### 1. Database
-Create the `sharepay_db` database in PostgreSQL and create the tables:
-`users`, `expense_groups`, `group_members`, `expenses`, `expense_participants`,
-`payments` and `notifications`.
-Only the demo **users** are inserted. Groups, expenses and payments are created in the app.
+Create an empty database called `sharepay_db` in PostgreSQL, then run
+[`server/sql/schema.sql`](server/sql/schema.sql) in it (for example in pgAdmin's Query Tool).
+It creates all 7 tables (`users`, `expense_groups`, `group_members`, `expenses`,
+`expense_participants`, `payments`, `notifications`) and inserts the 6 demo users.
+Groups, expenses and payments are created in the app.
 
 ### 2. Backend
 ```bash
@@ -62,6 +65,14 @@ npm run dev              # http://localhost:5173
 ## Demo accounts
 All demo users use the password **demo123**:
 `arjun`, `priya`, `rahul`, `sneha`, `vikram`, `ananya`
+
+## Reset the demo
+To start a demo from a clean state, run this in the `server` folder:
+```bash
+npm run reset
+```
+It **permanently deletes** every group, expense, payment and notification and keeps the demo users
+(the SQL is in [`server/sql/reset.sql`](server/sql/reset.sql) if you prefer to run it by hand).
 
 ## Payments
 Payments are simulated: review the amount and click **Confirm payment**.
