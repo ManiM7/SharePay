@@ -9,6 +9,7 @@ const userRoutes = require('./routes/users');
 const groupRoutes = require('./routes/groups');
 const expenseRoutes = require('./routes/expenses');
 const paymentRoutes = require('./routes/payments');
+const dashboardRoutes = require('./routes/dashboard');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -33,6 +34,7 @@ app.use('/api/users', userRoutes);
 app.use('/api/groups', groupRoutes);
 app.use('/api/expenses', expenseRoutes);
 app.use('/api/payments', paymentRoutes);
+app.use('/api/dashboard', dashboardRoutes);
 
 // Unknown API route
 app.use('/api', (req, res) => {
