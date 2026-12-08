@@ -1,25 +1,21 @@
-// Form to create a group and choose its members.
+// Form to create a group: a name and the registered users taking part.
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import MemberPicker from '../components/MemberPicker.jsx';
 
-const GROUP_TYPES = ['Trip', 'Restaurant', 'Hotel', 'Home', 'Other'];
-
 export default function NewGroup() {
   const { user } = useAuth();
   const navigate = useNavigate();
 
   const [name, setName] = useState('');
-  const [groupType, setGroupType] = useState('Trip');
-  const [description, setDescription] = useState('');
   const [memberIds, setMemberIds] = useState([]);
   const [people, setPeople] = useState([]);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
 
-  // Everyone except me can be picked (I am added automatically as admin).
+  // Everyone except me can be picked (I am added to the group automatically).
   useEffect(() => {
     api('/users')
       .then((data) => setPeople(data.users.filter((u) => u.id !== user.id)))
@@ -37,7 +33,7 @@ export default function NewGroup() {
     try {
       const data = await api('/groups', {
         method: 'POST',
-        body: { name, group_type: groupType, description, member_ids: memberIds },
+        body: { name, member_ids: memberIds },
       });
       navigate(`/groups/${data.id}`);
     } catch (err) {
@@ -62,36 +58,8 @@ export default function NewGroup() {
           onChange={(e) => setName(e.target.value)}
         />
 
-        <fieldset className="type-options">
-          <legend>Type</legend>
-          {GROUP_TYPES.map((type) => (
-            <label key={type} className={`type-option${groupType === type ? ' is-selected' : ''}`}>
-              <input
-                type="radio"
-                name="group_type"
-                value={type}
-                checked={groupType === type}
-                onChange={() => setGroupType(type)}
-              />
-              {type}
-            </label>
-          ))}
-        </fieldset>
-
-        <label htmlFor="description">
-          Description <span className="muted">(optional)</span>
-        </label>
-        <textarea
-          id="description"
-          className="input"
-          rows={2}
-          maxLength={255}
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-        />
-
         <p className="field-label">
-          Members <span className="muted">· {memberIds.length} selected, plus you</span>
+          Members <span className="muted">({memberIds.length} selected, plus you)</span>
         </p>
         <MemberPicker users={people} selectedIds={memberIds} onChange={setMemberIds} />
 

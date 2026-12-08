@@ -1,4 +1,4 @@
-// One group's details: info, members, and (for the admin) adding members.
+// One group's details: info, members, expenses, and adding members (any member can add).
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api } from '../api.js';
@@ -36,16 +36,12 @@ export default function GroupDetail() {
   }
   if (!group) return <p className="muted">Loading group…</p>;
 
-  const isAdmin = group.my_role === 'admin';
-
   return (
     <section>
       <Link to="/groups" className="back-link">‹ Groups</Link>
 
       <header className="group-header">
-        <span className={`type-badge type-${group.group_type.toLowerCase()}`}>{group.group_type}</span>
         <h1 className="page-title">{group.name}</h1>
-        {group.description && <p className="group-header-desc">{group.description}</p>}
         <p className="muted">
           Created by {group.created_by_name} on {formatDate(group.created_at)}
         </p>
@@ -53,7 +49,8 @@ export default function GroupDetail() {
 
       <GroupExpenses groupId={group.id} />
 
-      <div className={isAdmin ? 'detail-grid' : 'detail-single'}>
+      {/* Every member has the same permissions, so everyone can add members */}
+      <div className="detail-grid">
         <div className="panel">
           <h2 className="panel-title">Members <span className="muted">({members.length})</span></h2>
           <ul className="member-list">
@@ -61,10 +58,7 @@ export default function GroupDetail() {
               <li key={m.id} className="member-row">
                 <Avatar name={m.full_name} size={42} />
                 <div className="member-info">
-                  <strong>
-                    {m.full_name}
-                    {m.role === 'admin' && <span className="tag tag-admin">Admin</span>}
-                  </strong>
+                  <strong>{m.full_name}</strong>
                   <span className="muted">@{m.username} · {m.upi_id}</span>
                   <span className="member-contact">
                     <a href={`mailto:${m.email}`}>{m.email}</a>
@@ -76,13 +70,13 @@ export default function GroupDetail() {
           </ul>
         </div>
 
-        {isAdmin && <AddMembers groupId={group.id} members={members} onAdded={loadGroup} />}
+        <AddMembers groupId={group.id} members={members} onAdded={loadGroup} />
       </div>
     </section>
   );
 }
 
-// Admin-only panel to add more registered users to the group.
+// Panel to add more registered users to the group (available to every member).
 function AddMembers({ groupId, members, onAdded }) {
   const [people, setPeople] = useState([]);
   const [selected, setSelected] = useState([]);

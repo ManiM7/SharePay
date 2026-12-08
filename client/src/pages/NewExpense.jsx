@@ -4,7 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../api.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import Avatar from '../components/Avatar.jsx';
-import { formatRupees, todayString } from '../utils/format.js';
+import { formatRupees } from '../utils/format.js';
 import { splitEqually, toPaise } from '../utils/split.js';
 
 const MAX_PAISE = 1000000 * 100; // ₹10,00,000
@@ -21,7 +21,6 @@ export default function NewExpense() {
   const [title, setTitle] = useState('');
   const [location, setLocation] = useState('');
   const [amount, setAmount] = useState('');
-  const [expenseDate, setExpenseDate] = useState(todayString());
   const [description, setDescription] = useState('');
   const [participantIds, setParticipantIds] = useState([]);
   const [error, setError] = useState('');
@@ -68,7 +67,6 @@ export default function NewExpense() {
           location,
           description,
           total_amount: amount.trim(),
-          expense_date: expenseDate,
           participant_ids: participantIds,
         },
       });
@@ -108,18 +106,9 @@ export default function NewExpense() {
             {amount && amountProblem ? amountProblem : 'Up to 2 decimals, maximum ₹10,00,000.'}
           </p>
 
-          <div className="field-row">
-            <div>
-              <label htmlFor="location">Location <span className="muted">(optional)</span></label>
-              <input id="location" className="input" maxLength={100} placeholder="e.g. Baga Beach, Goa"
-                value={location} onChange={(e) => setLocation(e.target.value)} />
-            </div>
-            <div>
-              <label htmlFor="date">Date</label>
-              <input id="date" type="date" className="input" max={todayString()}
-                value={expenseDate} onChange={(e) => setExpenseDate(e.target.value)} />
-            </div>
-          </div>
+          <label htmlFor="location">Location <span className="muted">(optional)</span></label>
+          <input id="location" className="input" maxLength={100} placeholder="e.g. Baga Beach, Goa"
+            value={location} onChange={(e) => setLocation(e.target.value)} />
 
           <label htmlFor="description">Description <span className="muted">(optional)</span></label>
           <textarea id="description" className="input" rows={2} maxLength={255}
@@ -176,7 +165,7 @@ export default function NewExpense() {
           )}
           {count < 2 && <p className="small field-hint is-error">Select at least 2 people.</p>}
           <p className="small muted split-note">
-            You paid the bill, so your own share is marked paid. Everyone else gets a pending payment.
+            Everyone selected, including you if you are selected, gets a pending share to pay.
           </p>
 
           {error && <p className="form-error" role="alert">{error}</p>}

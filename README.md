@@ -7,6 +7,17 @@ within a group and tracking who has paid.
 
 > Prototype only: passwords are stored as plain text and login is not secure.
 
+## How it works
+There is only one role: **user**. Every user has the same permissions.
+
+1. A user logs in and creates a group, adding other registered users.
+2. Any group member adds an expense: title, location, description, total amount and the participants
+   (the creator can include themselves).
+3. The total is split equally (calculated in paise, so the shares always add up exactly).
+4. Every participant, including the creator if selected, sees a pending share and clicks **Pay**.
+5. The payment is simulated and stored in PostgreSQL; duplicate payments are blocked.
+6. Everyone sees who has paid and who is pending; the creator tracks progress on the dashboard.
+
 ## Project structure
 
 ```
@@ -27,8 +38,10 @@ SharePay/
 ## Setup
 
 ### 1. Database
-Create the `sharepay_db` database in PostgreSQL and run the SQL for each phase
-(Phase 1: users + demo users, Phase 2: expense_groups + group_members + demo groups, Phase 3: expenses + expense_participants + demo expenses, Phase 4: payments, Phase 7: notifications).
+Create the `sharepay_db` database in PostgreSQL and create the tables:
+`users`, `expense_groups`, `group_members`, `expenses`, `expense_participants`,
+`payments` and `notifications`.
+Only the demo **users** are inserted. Groups, expenses and payments are created in the app.
 
 ### 2. Backend
 ```bash
@@ -50,11 +63,11 @@ npm run dev              # http://localhost:5173
 All demo users use the password **demo123**:
 `arjun`, `priya`, `rahul`, `sneha`, `vikram`, `ananya`
 
-## Demo payments
-Payments are simulated: pick UPI, Card or Wallet and enter the demo PIN **1234**.
+## Payments
+Payments are simulated: review the amount and click **Confirm payment**.
 No real money moves, but the payment is stored in PostgreSQL and the share is marked paid.
 
-## API (so far)
+## API
 | Method | Route | Description |
 |---|---|---|
 | GET  | /api/health | Server + database status |
@@ -63,15 +76,15 @@ No real money moves, but the payment is stored in PostgreSQL and the share is ma
 | GET  | /api/auth/demo-users | Demo accounts for the login page |
 | GET  | /api/users | All registered users (member picker) |
 | GET  | /api/groups | Groups the current user belongs to |
-| POST | /api/groups | Create a group `{ name, group_type, description, member_ids }` |
+| POST | /api/groups | Create a group `{ name, member_ids }` |
 | GET  | /api/groups/:id | Group details and members (members only) |
-| POST | /api/groups/:id/members | Add members `{ user_ids }` (group admin only) |
-| POST | /api/expenses | Create an expense and split it equally `{ group_id, title, location, description, total_amount, expense_date, participant_ids }` |
+| POST | /api/groups/:id/members | Add members `{ user_ids }` (any group member) |
+| POST | /api/expenses | Create an expense and split it equally `{ group_id, title, location, description, total_amount, participant_ids }` |
 | GET  | /api/expenses/group/:groupId | A group's expenses with paid/pending progress |
 | GET  | /api/expenses/:id | One expense with every participant's share and status |
-| POST | /api/payments | Pay your pending share (simulated) `{ expense_id, method, pin }` |
+| POST | /api/payments | Pay your pending share (simulated) `{ expense_id }` |
 | GET  | /api/payments/:id | Payment receipt (payer or receiver only) |
-| GET  | /api/dashboard | Balance, stats, pending shares, collections and recent activity |
+| GET  | /api/dashboard | Balance, stats, shared expenses, creator tracking and recent activity |
 | GET  | /api/history | All your shares (pending + paid) with payment details and totals |
 | GET  | /api/notifications | Latest 50 notifications + unread count |
 | GET  | /api/notifications/unread-count | Unread count for the menu badge |

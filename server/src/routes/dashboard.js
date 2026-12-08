@@ -12,7 +12,7 @@ router.get('/', async (req, res, next) => {
 
   try {
     // Run the independent queries at the same time.
-    const [shares, together, paidOut, toReceive, received, groups, toPay, collecting, activity] =
+    const [shares, together, paidOut, toReceive, received, groups, sharedWithMe, collecting, activity] =
       await Promise.all([
         // 1. My own shares across all expenses
         pool.query(
@@ -42,40 +42,41 @@ router.get('/', async (req, res, next) => {
           [userId]
         ),
 
-        // 4. Money others still owe me (pending shares on bills I paid)
+        // 4. Money other participants still owe me (pending shares on expenses I created)
         pool.query(
           `SELECT COUNT(*)::int AS count, COALESCE(SUM(ep.share_amount), 0) AS amount
              FROM expense_participants ep
              JOIN expenses e ON e.id = ep.expense_id
-            WHERE e.created_by = $1 AND ep.status = 'pending'`,
+            WHERE e.created_by = $1 AND ep.user_id <> $1 AND ep.status = 'pending'`,
           [userId]
         ),
 
-        // 5. Money I have received
+        // 5. Money I have received from other participants
         pool.query(
           `SELECT COUNT(*)::int AS count, COALESCE(SUM(amount), 0) AS amount
-             FROM payments WHERE payee_id = $1`,
+             FROM payments WHERE payee_id = $1 AND payer_id <> $1`,
           [userId]
         ),
 
         // 6. Groups I belong to
         pool.query('SELECT COUNT(*)::int AS count FROM group_members WHERE user_id = $1', [userId]),
 
-        // 7. My pending shares (oldest first, so the longest-waiting one is on top)
+        // 7. Shared expenses I am part of: pending ones first, then the newest
         pool.query(
-          `SELECT e.id AS expense_id, e.title, e.expense_date, g.name AS group_name,
-                  u.full_name AS owed_to, ep.share_amount
+          `SELECT e.id AS expense_id, e.title, e.created_at, e.total_amount,
+                  g.name AS group_name, e.created_by, u.full_name AS created_by_name,
+                  ep.share_amount, ep.status
              FROM expense_participants ep
              JOIN expenses e       ON e.id = ep.expense_id
              JOIN expense_groups g ON g.id = e.group_id
              JOIN users u          ON u.id = e.created_by
-            WHERE ep.user_id = $1 AND ep.status = 'pending'
-            ORDER BY e.expense_date, e.id
-            LIMIT 5`,
+            WHERE ep.user_id = $1
+            ORDER BY (ep.status = 'pending') DESC, e.created_at DESC, e.id DESC
+            LIMIT 6`,
           [userId]
         ),
 
-        // 8. Bills I paid that still have pending shares
+        // 8. Expenses I created that still have pending shares (creator tracking)
         pool.query(
           `SELECT e.id AS expense_id, e.title, g.name AS group_name,
                   COUNT(ep.id)::int                                   AS participant_count,
@@ -87,21 +88,19 @@ router.get('/', async (req, res, next) => {
             WHERE e.created_by = $1
             GROUP BY e.id, g.name
            HAVING COUNT(*) FILTER (WHERE ep.status = 'pending') > 0
-            ORDER BY e.expense_date DESC, e.id DESC
+            ORDER BY e.created_at DESC, e.id DESC
             LIMIT 5`,
           [userId]
         ),
 
-        // 9. Recent activity: expenses that include me + payments I made or received.
-        //    For an expense we use its bill date plus the time it was added, so
-        //    back-dated expenses appear in the right place on the timeline.
+        // 9. Recent activity: expenses that include me + payments I made or received
         pool.query(
           `SELECT * FROM (
              SELECT 'expense' AS type, e.id AS expense_id, NULL::int AS payment_id,
                     e.title, e.total_amount AS amount, g.name AS group_name,
                     creator.id AS actor_id, creator.full_name AS actor_name,
-                    NULL::text AS other_name,
-                    LEAST(e.created_at, e.expense_date + e.created_at::time) AS happened_at
+                    NULL::int AS other_id, NULL::text AS other_name,
+                    e.created_at AS happened_at
                FROM expenses e
                JOIN users creator    ON creator.id = e.created_by
                JOIN expense_groups g ON g.id = e.group_id
@@ -112,7 +111,7 @@ router.get('/', async (req, res, next) => {
              SELECT 'payment', p.expense_id, p.id,
                     e.title, p.amount, g.name,
                     payer.id, payer.full_name,
-                    payee.full_name,
+                    payee.id, payee.full_name,
                     p.paid_at
                FROM payments p
                JOIN expenses e       ON e.id = p.expense_id
@@ -144,7 +143,7 @@ router.get('/', async (req, res, next) => {
         received_amount: received.rows[0].amount,
         active_groups: groups.rows[0].count,
       },
-      to_pay: toPay.rows,
+      shared: sharedWithMe.rows,
       collecting: collecting.rows,
       activity: activity.rows,
     });

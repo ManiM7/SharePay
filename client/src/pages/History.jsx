@@ -140,15 +140,15 @@ function HistoryRow({ item }) {
       <td data-label="Status">
         <span className={`tag ${isPaid ? 'tag-paid' : 'tag-pending'}`}>{isPaid ? 'Paid' : 'Pending'}</span>
         <span className="muted small history-status-note">
-          {item.is_bill_payer
-            ? 'You paid the bill'
+          {item.is_creator
+            ? 'Your own expense'
             : isPaid
-              ? `${item.payment_method || 'Paid'} to ${item.created_by_name}`
+              ? `Paid to ${item.created_by_name}`
               : `Owed to ${item.created_by_name}`}
         </span>
       </td>
-      <td data-label={isPaid ? 'Paid on' : 'Bill date'}>
-        {isPaid && item.paid_at ? formatDateTime(item.paid_at) : formatDate(item.expense_date)}
+      <td data-label={isPaid ? 'Paid on' : 'Created on'}>
+        {isPaid && item.paid_at ? formatDateTime(item.paid_at) : formatDate(item.created_at)}
       </td>
       <td className="history-action">
         {!isPaid && (

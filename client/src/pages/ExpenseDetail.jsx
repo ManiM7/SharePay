@@ -57,8 +57,8 @@ export default function ExpenseDetail() {
       <header className="expense-header">
         <h1 className="page-title">{expense.title}</h1>
         <p className="muted">
-          {[expense.location, formatDate(expense.expense_date)].filter(Boolean).join(', ')}
-          {' · '}Paid by {isCreator ? 'you' : expense.created_by_name}
+          {[expense.location, formatDate(expense.created_at)].filter(Boolean).join(', ')}
+          {' · '}Created by {isCreator ? 'you' : expense.created_by_name}
         </p>
         {expense.description && <p className="expense-desc">{expense.description}</p>}
       </header>
@@ -67,7 +67,7 @@ export default function ExpenseDetail() {
       {myShare && myShare.status === 'pending' && (
         <div className="pay-callout">
           <p>
-            You owe <strong>{expense.created_by_name}</strong>
+            {isCreator ? 'Your own share' : <>You owe <strong>{expense.created_by_name}</strong></>}
             <span className="pay-callout-amount">{formatRupees(myShare.share_amount)}</span>
           </p>
           <Link to={`/expenses/${expense.id}/pay`} className="btn btn-pay">
@@ -125,7 +125,7 @@ export default function ExpenseDetail() {
   );
 }
 
-// showReceipts: the bill payer can open the receipt of every payment they received.
+// showReceipts: the expense creator can open the receipt of every payment they received.
 function StatusList({ title, people, creatorId, userId, empty, showReceipts = false }) {
   const isPaid = title === 'Paid';
   return (
@@ -144,11 +144,8 @@ function StatusList({ title, people, creatorId, userId, empty, showReceipts = fa
                 {p.id === userId && <span className="muted"> (you)</span>}
               </strong>
               <span className="muted small">
-                {p.id === creatorId
-                  ? 'Paid the bill'
-                  : isPaid
-                    ? `Paid on ${formatDate(p.paid_at)}${p.payment_method ? ` via ${p.payment_method}` : ''}`
-                    : `@${p.username}`}
+                {isPaid ? `Paid on ${formatDate(p.paid_at)}` : `@${p.username}`}
+                {p.id === creatorId && ', created this expense'}
               </span>
               {p.payment_id && (showReceipts || p.id === userId) && (
                 <Link to={`/payments/${p.payment_id}`} className="small receipt-link">View receipt</Link>

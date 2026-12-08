@@ -44,9 +44,9 @@ export default function GroupExpenses({ groupId }) {
               <div className="expense-main">
                 <strong>{e.title}</strong>
                 <span className="muted">
-                  {[e.location, formatDate(e.expense_date)].filter(Boolean).join(', ')}
+                  {[e.location, formatDate(e.created_at)].filter(Boolean).join(', ')}
                 </span>
-                <span className="muted">Paid by {e.created_by_name}</span>
+                <span className="muted">Created by {e.created_by_name}</span>
               </div>
               <div className="expense-amounts">
                 <strong className="amount">{formatRupees(e.total_amount)}</strong>

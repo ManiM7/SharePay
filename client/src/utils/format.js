@@ -26,11 +26,6 @@ export function formatRupees(value) {
   });
 }
 
-// Today's date as 'YYYY-MM-DD' (local time) for date inputs.
-export function todayString() {
-  const now = new Date();
-  return new Date(now - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-}
 
 // "8 Dec 2026, 2:15 pm"
 export function formatDateTime(value) {

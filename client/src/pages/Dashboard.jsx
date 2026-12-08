@@ -30,7 +30,7 @@ export default function Dashboard() {
   }
   if (!data) return <p className="muted">Loading your dashboard…</p>;
 
-  const { summary, to_pay: toPay, collecting, activity } = data;
+  const { summary, shared, collecting, activity } = data;
   const shareTotal = Number(summary.my_share_total);
   const sharePaid = Number(summary.my_share_paid);
   const percentPaid = shareTotal > 0 ? Math.round((sharePaid / shareTotal) * 100) : 0;
@@ -92,35 +92,40 @@ export default function Dashboard() {
       </dl>
 
       <div className="dash-grid">
-        {/* My pending shares */}
+        {/* Shared expenses I am part of (pending first), with my share and status */}
         <div className="panel">
-          <h2 className="panel-title">To pay</h2>
-          {toPay.length === 0 ? (
-            <p className="muted">You're all paid up.</p>
+          <h2 className="panel-title">Shared with you</h2>
+          {shared.length === 0 ? (
+            <p className="muted">No shared expenses yet. When someone adds you to an expense, it appears here.</p>
           ) : (
             <ul className="dash-list">
-              {toPay.map((item) => (
+              {shared.map((item) => (
                 <li key={item.expense_id}>
                   <Link to={`/expenses/${item.expense_id}`} className="dash-item-main">
                     <strong>{item.title}</strong>
                     <span className="muted small">
-                      To {item.owed_to}, {item.group_name}
+                      {item.group_name}, total {formatRupees(item.total_amount)}
+                      {item.created_by !== user.id && `, by ${item.created_by_name}`}
                     </span>
                   </Link>
-                  <Link to={`/expenses/${item.expense_id}/pay`} className="btn btn-pay btn-small">
-                    Pay {formatRupees(item.share_amount)}
-                  </Link>
+                  {item.status === 'pending' ? (
+                    <Link to={`/expenses/${item.expense_id}/pay`} className="btn btn-pay btn-small">
+                      Pay {formatRupees(item.share_amount)}
+                    </Link>
+                  ) : (
+                    <span className="tag tag-paid">Paid {formatRupees(item.share_amount)}</span>
+                  )}
                 </li>
               ))}
             </ul>
           )}
         </div>
 
-        {/* Bills I paid that others still owe on */}
+        {/* Expenses I created that still have pending shares */}
         <div className="panel">
-          <h2 className="panel-title">Collecting</h2>
+          <h2 className="panel-title">Tracking your expenses</h2>
           {collecting.length === 0 ? (
-            <p className="muted">No one owes you right now.</p>
+            <p className="muted">No pending payments on expenses you created.</p>
           ) : (
             <ul className="dash-list">
               {collecting.map((item) => (
@@ -191,9 +196,9 @@ export default function Dashboard() {
 function describeActivity(a, myId) {
   const actor = a.actor_id === myId ? 'You' : a.actor_name;
   if (a.type === 'payment') {
-    const receiver = a.other_name;
+    if (a.actor_id === a.other_id) return `${actor} paid ${a.actor_id === myId ? 'your' : 'their'} own share of ${a.title}`;
     return a.actor_id === myId
-      ? `You paid ${receiver} for ${a.title}`
+      ? `You paid ${a.other_name} for ${a.title}`
       : `${actor} paid you for ${a.title}`;
   }
   return `${actor} added ${a.title}`;
