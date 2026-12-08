@@ -28,7 +28,7 @@ SharePay/
 
 ### 1. Database
 Create the `sharepay_db` database in PostgreSQL and run the SQL for each phase
-(users table + demo users in Phase 1).
+(Phase 1: users + demo users, Phase 2: expense_groups + group_members + demo groups).
 
 ### 2. Backend
 ```bash
@@ -57,3 +57,8 @@ All demo users use the password **demo123**:
 | POST | /api/auth/login | Log in with `{ username, password }` |
 | GET  | /api/auth/me | Current user (needs `x-user-id` header) |
 | GET  | /api/auth/demo-users | Demo accounts for the login page |
+| GET  | /api/users | All registered users (member picker) |
+| GET  | /api/groups | Groups the current user belongs to |
+| POST | /api/groups | Create a group `{ name, group_type, description, member_ids }` |
+| GET  | /api/groups/:id | Group details and members (members only) |
+| POST | /api/groups/:id/members | Add members `{ user_ids }` (group admin only) |

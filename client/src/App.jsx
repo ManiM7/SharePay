@@ -5,6 +5,9 @@ import Layout from './components/Layout.jsx';
 import Login from './pages/Login.jsx';
 import Dashboard from './pages/Dashboard.jsx';
 import ComingSoon from './pages/ComingSoon.jsx';
+import Groups from './pages/Groups.jsx';
+import NewGroup from './pages/NewGroup.jsx';
+import GroupDetail from './pages/GroupDetail.jsx';
 
 export default function App() {
   return (
@@ -15,10 +18,9 @@ export default function App() {
       <Route element={<ProtectedRoute />}>
         <Route element={<Layout />}>
           <Route path="/" element={<Dashboard />} />
-          <Route
-            path="/groups"
-            element={<ComingSoon title="Groups" text="Create groups and add members. Arrives in Phase 3." />}
-          />
+          <Route path="/groups" element={<Groups />} />
+          <Route path="/groups/new" element={<NewGroup />} />
+          <Route path="/groups/:id" element={<GroupDetail />} />
           <Route
             path="/history"
             element={<ComingSoon title="Payment history" text="Your paid and pending shares. Arrives in Phase 6." />}

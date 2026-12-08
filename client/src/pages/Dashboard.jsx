@@ -31,7 +31,7 @@ export default function Dashboard() {
       </div>
 
       <div className="panel empty-state">
-        <p>Your expense summary and payment progress will appear here in Phase 2.</p>
+        <p>Your expense summary and payment progress will appear here in Phase 5.</p>
       </div>
     </section>
   );
