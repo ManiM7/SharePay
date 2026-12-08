@@ -4,6 +4,7 @@ import { Link, useParams } from 'react-router-dom';
 import { api } from '../api.js';
 import Avatar from '../components/Avatar.jsx';
 import MemberPicker from '../components/MemberPicker.jsx';
+import GroupExpenses from '../components/GroupExpenses.jsx';
 import { formatDate, plural } from '../utils/format.js';
 
 export default function GroupDetail() {
@@ -50,7 +51,9 @@ export default function GroupDetail() {
         </p>
       </header>
 
-      <div className="detail-grid">
+      <GroupExpenses groupId={group.id} />
+
+      <div className={isAdmin ? 'detail-grid' : 'detail-single'}>
         <div className="panel">
           <h2 className="panel-title">Members <span className="muted">({members.length})</span></h2>
           <ul className="member-list">
@@ -73,13 +76,7 @@ export default function GroupDetail() {
           </ul>
         </div>
 
-        <div className="detail-side">
-          {isAdmin && <AddMembers groupId={group.id} members={members} onAdded={loadGroup} />}
-
-          <div className="panel empty-state">
-            <p>Group expenses will appear here in Phase 3.</p>
-          </div>
-        </div>
+        {isAdmin && <AddMembers groupId={group.id} members={members} onAdded={loadGroup} />}
       </div>
     </section>
   );
