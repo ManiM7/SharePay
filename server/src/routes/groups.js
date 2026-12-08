@@ -2,6 +2,7 @@
 const express = require('express');
 const pool = require('../db');
 const requireUser = require('../middleware/auth');
+const { notify } = require('../notify');
 
 const router = express.Router();
 router.use(requireUser); // every group route needs a logged-in user
@@ -113,6 +114,15 @@ router.post('/', async (req, res, next) => {
       [groupId, otherMembers]
     );
 
+    // Tell every added member about their new group
+    await notify(client, otherMembers.map((userId) => ({
+      user_id: userId,
+      type: 'group_added',
+      message: `${req.user.full_name} added you to ${name}`,
+      group_id: groupId,
+      actor_id: req.user.id,
+    })));
+
     await client.query('COMMIT');
     res.status(201).json({ id: groupId, message: 'Group created.' });
   } catch (err) {
@@ -201,16 +211,40 @@ router.post('/:id/members', async (req, res, next) => {
       return res.status(400).json({ message: `Already in this group: ${names}.` });
     }
 
-    await pool.query(
+  } catch (err) {
+    return next(err);
+  }
+
+  // Add the members and their notifications together in one transaction
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+
+    const groupResult = await client.query('SELECT name FROM expense_groups WHERE id = $1', [groupId]);
+    const groupName = groupResult.rows[0].name;
+
+    await client.query(
       `INSERT INTO group_members (group_id, user_id, role)
        SELECT $1, UNNEST($2::int[]), 'member'`,
       [groupId, userIds]
     );
 
+    await notify(client, userIds.map((userId) => ({
+      user_id: userId,
+      type: 'group_added',
+      message: `${req.user.full_name} added you to ${groupName}`,
+      group_id: groupId,
+      actor_id: req.user.id,
+    })));
+
+    await client.query('COMMIT');
     const added = userIds.length;
     res.status(201).json({ message: `${added} member${added > 1 ? 's' : ''} added.` });
   } catch (err) {
+    await client.query('ROLLBACK');
     next(err);
+  } finally {
+    client.release();
   }
 });
 

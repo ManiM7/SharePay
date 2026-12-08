@@ -2,6 +2,7 @@
 const express = require('express');
 const pool = require('../db');
 const requireUser = require('../middleware/auth');
+const { notify, rupees } = require('../notify');
 
 const router = express.Router();
 router.use(requireUser); // every expense route needs a logged-in user
@@ -147,6 +148,39 @@ router.post('/', async (req, res, next) => {
         [expenseId, ordered[i], paiseToRupees(shares[i]), isCreator ? 'paid' : 'pending', isCreator ? new Date() : null]
       );
     }
+
+    // --- notifications ---
+    // People in the split get a payment request for their share.
+    const requests = [];
+    for (let i = 0; i < ordered.length; i++) {
+      if (ordered[i] === req.user.id) continue;
+      requests.push({
+        user_id: ordered[i],
+        type: 'payment_request',
+        message: `${req.user.full_name} requested ${rupees(paiseToRupees(shares[i]))} for ${title}`,
+        group_id: groupId,
+        expense_id: expenseId,
+        actor_id: req.user.id,
+      });
+    }
+    // Other group members (not in the split) just hear about the new expense.
+    const groupResult = await client.query(
+      `SELECT g.name, ARRAY_AGG(m.user_id) AS member_ids
+         FROM expense_groups g JOIN group_members m ON m.group_id = g.id
+        WHERE g.id = $1 GROUP BY g.name`,
+      [groupId]
+    );
+    const { name: groupName, member_ids: memberIds } = groupResult.rows[0];
+    const onlyInformed = memberIds.filter((id) => id !== req.user.id && !ordered.includes(id));
+    const informs = onlyInformed.map((userId) => ({
+      user_id: userId,
+      type: 'expense_created',
+      message: `${req.user.full_name} added ${title} (${rupees(paiseToRupees(totalPaise))}) in ${groupName}`,
+      group_id: groupId,
+      expense_id: expenseId,
+      actor_id: req.user.id,
+    }));
+    await notify(client, [...requests, ...informs]);
 
     await client.query('COMMIT');
     res.status(201).json({ id: expenseId, message: 'Expense created and shared.' });

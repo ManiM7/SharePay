@@ -1,6 +1,8 @@
 // App shell: sidebar on desktop, top bar + bottom tab bar on mobile.
-import { NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
+import { api } from '../api.js';
 import Avatar from './Avatar.jsx';
 import { BellIcon, GroupIcon, HistoryIcon, HomeIcon, LogoutIcon } from './Icons.jsx';
 
@@ -14,6 +16,25 @@ const NAV_ITEMS = [
 export default function Layout() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const [unread, setUnread] = useState(0);
+
+  // Refresh the unread badge whenever the page changes. The notifications page
+  // also sends a "notifications-changed" event after marking items as read.
+  useEffect(() => {
+    let cancelled = false;
+    function loadCount() {
+      api('/notifications/unread-count')
+        .then((data) => { if (!cancelled) setUnread(data.unread_count); })
+        .catch(() => {});
+    }
+    loadCount();
+    window.addEventListener('notifications-changed', loadCount);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('notifications-changed', loadCount);
+    };
+  }, [location.pathname]);
 
   function handleLogout() {
     logout();
@@ -32,6 +53,7 @@ export default function Layout() {
             <NavLink key={to} to={to} end={end} className="side-link">
               <Icon />
               {label}
+              {to === '/notifications' && <UnreadBadge count={unread} />}
             </NavLink>
           ))}
         </nav>
@@ -64,11 +86,24 @@ export default function Layout() {
       <nav className="tabbar" aria-label="Main">
         {NAV_ITEMS.map(({ to, label, icon: Icon, end }) => (
           <NavLink key={to} to={to} end={end} className="tab-link">
-            <Icon />
+            <span className="tab-icon">
+              <Icon />
+              {to === '/notifications' && <UnreadBadge count={unread} />}
+            </span>
             <span>{label}</span>
           </NavLink>
         ))}
       </nav>
     </div>
+  );
+}
+
+function UnreadBadge({ count }) {
+  if (!count) return null;
+  return (
+    <span className="badge">
+      {count > 99 ? '99+' : count}
+      <span className="sr-only"> unread</span>
+    </span>
   );
 }

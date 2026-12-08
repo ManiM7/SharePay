@@ -4,6 +4,7 @@
 const express = require('express');
 const pool = require('../db');
 const requireUser = require('../middleware/auth');
+const { notify, rupees } = require('../notify');
 
 const router = express.Router();
 router.use(requireUser);
@@ -37,7 +38,7 @@ router.post('/', async (req, res, next) => {
 
     // Lock my share row so two clicks on "Pay" cannot both succeed.
     const shareResult = await client.query(
-      `SELECT ep.id, ep.share_amount, ep.status, e.created_by
+      `SELECT ep.id, ep.share_amount, ep.status, e.created_by, e.title, e.group_id
          FROM expense_participants ep
          JOIN expenses e ON e.id = ep.expense_id
         WHERE ep.expense_id = $1 AND ep.user_id = $2
@@ -70,8 +71,20 @@ router.post('/', async (req, res, next) => {
       [share.id]
     );
 
+    // Tell the bill payer they received money
+    const paymentId = paymentResult.rows[0].id;
+    await notify(client, [{
+      user_id: share.created_by,
+      type: 'payment_received',
+      message: `${req.user.full_name} paid you ${rupees(share.share_amount)} for ${share.title}`,
+      group_id: share.group_id,
+      expense_id: expenseId,
+      payment_id: paymentId,
+      actor_id: req.user.id,
+    }]);
+
     await client.query('COMMIT');
-    res.status(201).json({ payment_id: paymentResult.rows[0].id, message: 'Payment successful.' });
+    res.status(201).json({ payment_id: paymentId, message: 'Payment successful.' });
   } catch (err) {
     await client.query('ROLLBACK');
     next(err);

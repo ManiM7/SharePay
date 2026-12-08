@@ -28,7 +28,7 @@ SharePay/
 
 ### 1. Database
 Create the `sharepay_db` database in PostgreSQL and run the SQL for each phase
-(Phase 1: users + demo users, Phase 2: expense_groups + group_members + demo groups, Phase 3: expenses + expense_participants + demo expenses, Phase 4: payments).
+(Phase 1: users + demo users, Phase 2: expense_groups + group_members + demo groups, Phase 3: expenses + expense_participants + demo expenses, Phase 4: payments, Phase 7: notifications).
 
 ### 2. Backend
 ```bash
@@ -73,3 +73,7 @@ No real money moves, but the payment is stored in PostgreSQL and the share is ma
 | GET  | /api/payments/:id | Payment receipt (payer or receiver only) |
 | GET  | /api/dashboard | Balance, stats, pending shares, collections and recent activity |
 | GET  | /api/history | All your shares (pending + paid) with payment details and totals |
+| GET  | /api/notifications | Latest 50 notifications + unread count |
+| GET  | /api/notifications/unread-count | Unread count for the menu badge |
+| PATCH | /api/notifications/:id/read | Mark one notification as read |
+| PATCH | /api/notifications/read-all | Mark all notifications as read |

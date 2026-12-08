@@ -4,7 +4,6 @@ import ProtectedRoute from './components/ProtectedRoute.jsx';
 import Layout from './components/Layout.jsx';
 import Login from './pages/Login.jsx';
 import Dashboard from './pages/Dashboard.jsx';
-import ComingSoon from './pages/ComingSoon.jsx';
 import Groups from './pages/Groups.jsx';
 import NewGroup from './pages/NewGroup.jsx';
 import GroupDetail from './pages/GroupDetail.jsx';
@@ -13,6 +12,7 @@ import ExpenseDetail from './pages/ExpenseDetail.jsx';
 import PayShare from './pages/PayShare.jsx';
 import PaymentSuccess from './pages/PaymentSuccess.jsx';
 import History from './pages/History.jsx';
+import Notifications from './pages/Notifications.jsx';
 
 export default function App() {
   return (
@@ -31,10 +31,7 @@ export default function App() {
           <Route path="/expenses/:id/pay" element={<PayShare />} />
           <Route path="/payments/:id" element={<PaymentSuccess />} />
           <Route path="/history" element={<History />} />
-          <Route
-            path="/notifications"
-            element={<ComingSoon title="Notifications" text="Updates about groups, expenses and payments. Arrives in Phase 7." />}
-          />
+          <Route path="/notifications" element={<Notifications />} />
         </Route>
       </Route>
 
