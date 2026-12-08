@@ -2,7 +2,7 @@
 // so the same person always gets the same colour.
 const COLORS = ['#0E7A5A', '#E9A321', '#3B5BA9', '#B4483C', '#7A4FA0', '#2F8C9E'];
 
-export function initials(name = '') {
+function initials(name = '') {
   return name
     .split(' ')
     .filter(Boolean)

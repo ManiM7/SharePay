@@ -195,7 +195,6 @@ router.get('/group/:groupId', async (req, res, next) => {
               e.created_by, u.full_name AS created_by_name,
               COUNT(ep.id)::int                                        AS participant_count,
               COUNT(*) FILTER (WHERE ep.status = 'paid')::int          AS paid_count,
-              COALESCE(SUM(ep.share_amount) FILTER (WHERE ep.status = 'paid'), 0) AS paid_amount,
               MAX(ep.share_amount) FILTER (WHERE ep.user_id = $2)      AS my_share,
               MAX(ep.status)       FILTER (WHERE ep.user_id = $2)      AS my_status
          FROM expenses e

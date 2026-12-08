@@ -91,12 +91,12 @@ CREATE INDEX idx_notifications_user         ON notifications (user_id, is_read, 
 
 -- Demo users (password for all: demo123)
 INSERT INTO users (username, password, full_name, email, phone, upi_id) VALUES
-  ('arjun',  'demo123', 'Arjun Kumar',  'arjun@sharepay.demo',  '9876500001', 'arjun@okdemo'),
-  ('priya',  'demo123', 'Priya Sharma', 'priya@sharepay.demo',  '9876500002', 'priya@okdemo'),
-  ('rahul',  'demo123', 'Rahul Verma',  'rahul@sharepay.demo',  '9876500003', 'rahul@okdemo'),
-  ('sneha',  'demo123', 'Sneha Iyer',   'sneha@sharepay.demo',  '9876500004', 'sneha@okdemo'),
-  ('vikram', 'demo123', 'Vikram Singh', 'vikram@sharepay.demo', '9876500005', 'vikram@okdemo'),
-  ('ananya', 'demo123', 'Ananya Reddy', 'ananya@sharepay.demo', '9876500006', 'ananya@okdemo');
+  ('mani',   'demo123', 'Manikandan',     'mani@gmail.com',   '9876500001', 'mani@okdemo'),
+  ('hari',   'demo123', 'Hari vignesh',   'hari@gmail.com',   '9876500002', 'hari@okdemo'),
+  ('ashwin', 'demo123', 'Ashwin',         'ashwin@gmail.com', '9876500003', 'ashwin@okdemo'),
+  ('vijay',  'demo123', 'Vijay Karthick', 'vijay@gmail.com',  '9876500004', 'vijay@okdemo'),
+  ('ammar',  'demo123', 'Ammar Ali',      'ammar@gmail.com',  '9876500005', 'ammar@okdemo'),
+  ('raja',   'demo123', 'Raja Ram',       'raja@gmail.com',   '9876500006', 'raja@okdemo');
 
 -- Check: should return 6
 SELECT COUNT(*) AS users FROM users;

@@ -5,7 +5,7 @@
 //
 // Example:
 //   await notify(client, [
-//     { user_id: 5, type: 'group_added', message: 'Arjun added you to Goa Trip', group_id: 1, actor_id: 1 },
+//     { user_id: 5, type: 'group_added', message: 'Mani added you to Goa Trip', group_id: 1, actor_id: 1 },
 //   ]);
 
 async function notify(db, notifications) {

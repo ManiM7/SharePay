@@ -6,7 +6,7 @@ import { api } from '../api.js';
 import Avatar from '../components/Avatar.jsx';
 
 // Example bill shown on the left panel to explain what the app does.
-const EXAMPLE_SPLIT = ['Arjun', 'Priya', 'Rahul', 'Sneha', 'Vikram'];
+const EXAMPLE_SPLIT = ['Mani', 'Hari', 'Ashwin', 'Vijay', 'Ammar'];
 
 export default function Login() {
   const { user, login } = useAuth();

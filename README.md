@@ -64,7 +64,7 @@ npm run dev              # http://localhost:5173
 
 ## Demo accounts
 All demo users use the password **demo123**:
-`arjun`, `priya`, `rahul`, `sneha`, `vikram`, `ananya`
+`mani`, `hari`, `ashwin`, `vijay`, `ammar`, `raja`
 
 ## Reset the demo
 To start a demo from a clean state, run this in the `server` folder:

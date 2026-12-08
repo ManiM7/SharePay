@@ -90,10 +90,10 @@ router.get('/:id', async (req, res, next) => {
 
   try {
     const result = await pool.query(
-      `SELECT p.id, p.amount, p.transaction_ref, p.status, p.paid_at,
+      `SELECT p.id, p.amount, p.transaction_ref, p.paid_at,
               p.payer_id, payer.full_name AS payer_name, payer.upi_id AS payer_upi,
               p.payee_id, payee.full_name AS payee_name, payee.upi_id AS payee_upi,
-              e.id AS expense_id, e.title AS expense_title, e.total_amount,
+              e.id AS expense_id, e.title AS expense_title,
               g.id AS group_id, g.name AS group_name
          FROM payments p
          JOIN users payer      ON payer.id = p.payer_id
