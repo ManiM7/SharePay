@@ -72,3 +72,4 @@ No real money moves, but the payment is stored in PostgreSQL and the share is ma
 | POST | /api/payments | Pay your pending share (simulated) `{ expense_id, method, pin }` |
 | GET  | /api/payments/:id | Payment receipt (payer or receiver only) |
 | GET  | /api/dashboard | Balance, stats, pending shares, collections and recent activity |
+| GET  | /api/history | All your shares (pending + paid) with payment details and totals |

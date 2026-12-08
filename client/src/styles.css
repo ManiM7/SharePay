@@ -1065,3 +1065,125 @@ button:disabled { cursor: not-allowed; opacity: 0.6; }
   .stats > div { padding: 14px 16px; }
   .stats dd { font-size: 1.35rem; }
 }
+
+/* =====================================================
+   Phase 6: Payment history
+   ===================================================== */
+.history-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.history-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 16px 20px;
+  border: 1.5px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--card);
+  text-align: left;
+}
+.history-tab strong {
+  font-family: var(--font-display);
+  font-size: 1.7rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.history-tab-label { font-weight: 600; color: var(--muted); }
+.history-tab-count {
+  display: inline-block;
+  min-width: 24px;
+  padding: 0 7px;
+  margin-left: 4px;
+  border-radius: 999px;
+  background: var(--paper);
+  text-align: center;
+  font-size: 0.85rem;
+}
+.history-tab.is-pending.is-active { border-color: var(--marigold); background: var(--marigold-soft); }
+.history-tab.is-paid.is-active { border-color: var(--leaf); background: var(--leaf-soft); }
+.history-tab.is-active .history-tab-label { color: var(--ink); }
+.history-tab.is-active .history-tab-count { background: #fff; }
+
+.history-filters {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.history-panel { padding: 8px 24px 16px; }
+.history-count { padding: 12px 0 4px; }
+
+.history-table { width: 100%; border-collapse: collapse; }
+.history-table th {
+  padding: 10px 12px 10px 0;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+}
+.history-table td {
+  padding: 14px 12px 14px 0;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+.history-table tbody tr:last-child td { border-bottom: 0; }
+.history-table .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.history-share { font-weight: 700; }
+.history-expense a { display: block; font-weight: 700; color: var(--ink); text-decoration: none; }
+.history-expense a:hover { text-decoration: underline; }
+.plain-link { color: inherit; }
+.history-status-note { display: block; margin-top: 4px; }
+.history-action { text-align: right; white-space: nowrap; padding-right: 0 !important; }
+
+/* Tablet: hide the less important "Total" column */
+@media (max-width: 1100px) {
+  .history-table th:nth-child(3),
+  .history-table td:nth-child(3) { display: none; }
+}
+
+/* Phone: each row becomes a card with labels */
+@media (max-width: 700px) {
+  .history-filters { grid-template-columns: 1fr; }
+  .history-panel { padding: 8px 16px 12px; }
+  .history-table thead { display: none; }
+  .history-table, .history-table tbody, .history-table tr, .history-table td { display: block; width: 100%; }
+  .history-table tr { padding: 14px 0; border-bottom: 1px solid var(--line); }
+  .history-table tbody tr:last-child { border-bottom: 0; }
+  .history-table td {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 4px 0;
+    border: 0;
+    text-align: right;
+  }
+  .history-table td::before {
+    content: attr(data-label);
+    color: var(--muted);
+    font-size: 0.88rem;
+    text-align: left;
+    flex-shrink: 0;
+  }
+  .history-table th:nth-child(3),
+  .history-table td:nth-child(3) { display: flex; }
+  .history-table td.history-expense { display: block; text-align: left; padding-bottom: 8px; }
+  .history-table td.history-expense::before { content: none; }
+  .history-table td[data-label='Status'] > span:first-of-type { margin-left: auto; }
+  .history-table td[data-label='Status'] { flex-wrap: wrap; }
+  .history-status-note { width: 100%; margin-top: 0; }
+  .history-action { padding-top: 10px !important; }
+  .history-action:empty { display: none !important; }
+  .history-action .btn { width: 100%; }
+  .history-tab { padding: 12px 14px; }
+  .history-tab strong { font-size: 1.3rem; }
+}
+
+/* Dropdowns use the app font (browsers do not inherit it by default) */
+select.input { font: inherit; color: inherit; }
