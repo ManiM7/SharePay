@@ -63,6 +63,11 @@ export default function GroupExpenses({ groupId }) {
                 <span className="small muted">{e.paid_count} of {e.participant_count} paid</span>
               </div>
             </Link>
+            {e.my_status === 'pending' && (
+              <Link to={`/expenses/${e.id}/pay`} className="btn btn-pay btn-small row-pay">
+                Pay {formatRupees(e.my_share)}
+              </Link>
+            )}
           </li>
         ))}
       </ul>

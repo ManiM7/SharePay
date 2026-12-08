@@ -222,9 +222,11 @@ router.get('/:id', async (req, res, next) => {
 
     const participantsResult = await pool.query(
       `SELECT u.id, u.username, u.full_name, u.upi_id,
-              ep.share_amount, ep.status, ep.paid_at
+              ep.share_amount, ep.status, ep.paid_at,
+              p.id AS payment_id, p.method AS payment_method
          FROM expense_participants ep
-         JOIN users u ON u.id = ep.user_id
+         JOIN users u         ON u.id = ep.user_id
+         LEFT JOIN payments p ON p.participant_id = ep.id
         WHERE ep.expense_id = $1
         ORDER BY (u.id = $2) DESC, ep.status DESC, u.full_name`,
       [expenseId, expense.created_by]

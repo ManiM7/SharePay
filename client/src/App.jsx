@@ -10,6 +10,8 @@ import NewGroup from './pages/NewGroup.jsx';
 import GroupDetail from './pages/GroupDetail.jsx';
 import NewExpense from './pages/NewExpense.jsx';
 import ExpenseDetail from './pages/ExpenseDetail.jsx';
+import PayShare from './pages/PayShare.jsx';
+import PaymentSuccess from './pages/PaymentSuccess.jsx';
 
 export default function App() {
   return (
@@ -25,6 +27,8 @@ export default function App() {
           <Route path="/groups/:id" element={<GroupDetail />} />
           <Route path="/groups/:id/expenses/new" element={<NewExpense />} />
           <Route path="/expenses/:id" element={<ExpenseDetail />} />
+          <Route path="/expenses/:id/pay" element={<PayShare />} />
+          <Route path="/payments/:id" element={<PaymentSuccess />} />
           <Route
             path="/history"
             element={<ComingSoon title="Payment history" text="Your paid and pending shares. Arrives in Phase 6." />}

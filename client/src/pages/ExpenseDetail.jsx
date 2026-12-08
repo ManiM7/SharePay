@@ -42,6 +42,7 @@ export default function ExpenseDetail() {
   const shareAmounts = participants.map((p) => Number(p.share_amount));
   const sameShare = shareAmounts.every((s) => s === shareAmounts[0]);
   const sharedWith = participants.filter((p) => p.id !== expense.created_by).length;
+  const myShare = participants.find((p) => p.id === user.id);
 
   return (
     <section>
@@ -61,6 +62,25 @@ export default function ExpenseDetail() {
         </p>
         {expense.description && <p className="expense-desc">{expense.description}</p>}
       </header>
+
+      {/* My own share: pay button when pending, receipt link when paid */}
+      {myShare && myShare.status === 'pending' && (
+        <div className="pay-callout">
+          <p>
+            You owe <strong>{expense.created_by_name}</strong>
+            <span className="pay-callout-amount">{formatRupees(myShare.share_amount)}</span>
+          </p>
+          <Link to={`/expenses/${expense.id}/pay`} className="btn btn-pay">
+            Pay {formatRupees(myShare.share_amount)}
+          </Link>
+        </div>
+      )}
+      {myShare && myShare.status === 'paid' && myShare.payment_id && (
+        <p className="form-success banner">
+          You paid your share of {formatRupees(myShare.share_amount)}.{' '}
+          <Link to={`/payments/${myShare.payment_id}`}>View receipt</Link>
+        </p>
+      )}
 
       <div className="split-summary panel">
         <div className="split-summary-total">
@@ -97,6 +117,7 @@ export default function ExpenseDetail() {
           people={paid}
           creatorId={expense.created_by}
           userId={user.id}
+          showReceipts={isCreator}
           empty="No payments yet."
         />
       </div>
@@ -104,7 +125,8 @@ export default function ExpenseDetail() {
   );
 }
 
-function StatusList({ title, people, creatorId, userId, empty }) {
+// showReceipts: the bill payer can open the receipt of every payment they received.
+function StatusList({ title, people, creatorId, userId, empty, showReceipts = false }) {
   const isPaid = title === 'Paid';
   return (
     <div className={`panel status-list ${isPaid ? 'is-paid' : 'is-pending'}`}>
@@ -125,9 +147,12 @@ function StatusList({ title, people, creatorId, userId, empty }) {
                 {p.id === creatorId
                   ? 'Paid the bill'
                   : isPaid
-                    ? `Paid on ${formatDate(p.paid_at)}`
+                    ? `Paid on ${formatDate(p.paid_at)}${p.payment_method ? ` via ${p.payment_method}` : ''}`
                     : `@${p.username}`}
               </span>
+              {p.payment_id && (showReceipts || p.id === userId) && (
+                <Link to={`/payments/${p.payment_id}`} className="small receipt-link">View receipt</Link>
+              )}
             </div>
             <span className={`tag ${isPaid ? 'tag-paid' : 'tag-pending'}`}>{formatRupees(p.share_amount)}</span>
           </li>

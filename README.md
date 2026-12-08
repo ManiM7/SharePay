@@ -28,7 +28,7 @@ SharePay/
 
 ### 1. Database
 Create the `sharepay_db` database in PostgreSQL and run the SQL for each phase
-(Phase 1: users + demo users, Phase 2: expense_groups + group_members + demo groups, Phase 3: expenses + expense_participants + demo expenses).
+(Phase 1: users + demo users, Phase 2: expense_groups + group_members + demo groups, Phase 3: expenses + expense_participants + demo expenses, Phase 4: payments).
 
 ### 2. Backend
 ```bash
@@ -50,6 +50,10 @@ npm run dev              # http://localhost:5173
 All demo users use the password **demo123**:
 `arjun`, `priya`, `rahul`, `sneha`, `vikram`, `ananya`
 
+## Demo payments
+Payments are simulated: pick UPI, Card or Wallet and enter the demo PIN **1234**.
+No real money moves, but the payment is stored in PostgreSQL and the share is marked paid.
+
 ## API (so far)
 | Method | Route | Description |
 |---|---|---|
@@ -65,3 +69,5 @@ All demo users use the password **demo123**:
 | POST | /api/expenses | Create an expense and split it equally `{ group_id, title, location, description, total_amount, expense_date, participant_ids }` |
 | GET  | /api/expenses/group/:groupId | A group's expenses with paid/pending progress |
 | GET  | /api/expenses/:id | One expense with every participant's share and status |
+| POST | /api/payments | Pay your pending share (simulated) `{ expense_id, method, pin }` |
+| GET  | /api/payments/:id | Payment receipt (payer or receiver only) |
