@@ -1,12 +1,10 @@
 // Login page: email/password form plus one-tap demo accounts.
 import { useEffect, useState } from 'react';
-import { Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 import { api } from '../api.js';
 import Avatar from '../components/Avatar.jsx';
-
-// Example bill shown on the left panel to explain what the app does.
-const EXAMPLE_SPLIT = ['Mani', 'Hari', 'Ashwin', 'Vijay', 'Ammar'];
+import AuthStory from '../components/AuthStory.jsx';
 
 export default function Login() {
   const { user, login } = useAuth();
@@ -57,32 +55,7 @@ export default function Login() {
 
   return (
     <div className="login">
-      <aside className="login-story" aria-hidden="true">
-        <div className="brand brand-light">
-          <span className="brand-mark">₹</span>SharePay
-        </div>
-
-        <div className="slip">
-          <p className="slip-total">₹2,500</p>
-          <p className="slip-math">split between 5 friends</p>
-          <ul className="slip-rows">
-            {EXAMPLE_SPLIT.map((name, i) => (
-              <li key={name}>
-                <Avatar name={name} size={28} />
-                <span>{name}</span>
-                <span className={i < 3 ? 'tag tag-paid' : 'tag tag-pending'}>
-                  {i < 3 ? 'Paid' : 'Pending'}
-                </span>
-                <strong>₹500</strong>
-              </li>
-            ))}
-          </ul>
-        </div>
-
-        <p className="login-story-text">
-          One bill, everyone's fair share, and a clear list of who has paid.
-        </p>
-      </aside>
+      <AuthStory />
 
       <main className="login-form-wrap">
         <div className="login-card">
@@ -122,6 +95,10 @@ export default function Login() {
               {submitting ? 'Logging in…' : 'Log in'}
             </button>
           </form>
+
+          <p className="auth-switch">
+            New to SharePay? <Link to="/signup">Create an account</Link>
+          </p>
 
           {demo.users.length > 0 && (
             <div className="demo">

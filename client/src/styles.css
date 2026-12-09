@@ -221,6 +221,9 @@ button:disabled { cursor: not-allowed; opacity: 0.6; }
 }
 .login-card input:focus { border-color: var(--ink); outline: none; }
 
+.auth-switch { margin-top: 18px; text-align: center; color: var(--muted); }
+.auth-switch a { color: var(--ink); font-weight: 600; }
+
 .form-error {
   margin: -4px 0 16px;
   padding: 10px 14px;

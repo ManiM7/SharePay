@@ -34,13 +34,24 @@ export function AuthProvider({ children }) {
     return data.user;
   }
 
+  // Creates the account and logs the new user straight in.
+  async function signup(fullName, email, password) {
+    const data = await api('/auth/signup', {
+      method: 'POST',
+      body: { full_name: fullName, email, password },
+    });
+    saveUser(data.user);
+    setUser(data.user);
+    return data.user;
+  }
+
   function logout() {
     clearUser();
     setUser(null);
   }
 
   return (
-    <AuthContext.Provider value={{ user, checking, login, logout }}>
+    <AuthContext.Provider value={{ user, checking, login, signup, logout }}>
       {children}
     </AuthContext.Provider>
   );

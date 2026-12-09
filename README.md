@@ -5,7 +5,7 @@ within a group and tracking who has paid.
 
 **Stack:** React (Vite) · Node.js + Express · PostgreSQL
 
-> Prototype only: passwords are stored as plain text and login is not secure.
+> Prototype only: passwords are stored as bcrypt hashes, but the API trusts the `x-user-id` header, so login is not fully secure.
 
 ## How it works
 There is only one role: **user**. Every user has the same permissions.
@@ -63,7 +63,7 @@ npm run dev              # http://localhost:5173
 ```
 
 ## Demo accounts
-Log in with your email. All demo users use the password **demo123**:
+Create your own account on the **Sign up** page, or log in with a demo account. All demo users use the password **demo123**:
 `mani@gmail.com`, `hari@gmail.com`, `ashwin@gmail.com`, `vijay@gmail.com`, `ammar@gmail.com`, `raja@gmail.com`
 
 ## Reset the demo
@@ -82,6 +82,7 @@ No real money moves, but the payment is stored in PostgreSQL and the share is ma
 | Method | Route | Description |
 |---|---|---|
 | GET  | /api/health | Server + database status |
+| POST | /api/auth/signup | Create an account with `{ full_name, email, password }` |
 | POST | /api/auth/login | Log in with `{ email, password }` |
 | GET  | /api/auth/me | Current user (needs `x-user-id` header) |
 | GET  | /api/auth/demo-users | Demo accounts for the login page |

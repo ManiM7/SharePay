@@ -3,7 +3,7 @@
 -- 1. Users (one role: every user has the same permissions)
 CREATE TABLE users (
   id          SERIAL PRIMARY KEY,
-  password    VARCHAR(50)  NOT NULL,
+  password_hash VARCHAR(60) NOT NULL,          -- bcrypt hash, never the plain password
   full_name   VARCHAR(100) NOT NULL,
   email       VARCHAR(120) NOT NULL UNIQUE,   -- login identifier
   created_at  TIMESTAMP    NOT NULL DEFAULT NOW()
@@ -83,14 +83,14 @@ CREATE INDEX idx_payments_payer             ON payments (payer_id);
 CREATE INDEX idx_payments_payee             ON payments (payee_id);
 CREATE INDEX idx_notifications_user         ON notifications (user_id, is_read, created_at DESC);
 
--- Demo users (password for all: demo123)
-INSERT INTO users (password, full_name, email) VALUES
-  ('demo123', 'Manikandan',     'mani@gmail.com'),
-  ('demo123', 'Hari vignesh',   'hari@gmail.com'),
-  ('demo123', 'Ashwin',         'ashwin@gmail.com'),
-  ('demo123', 'Vijay Karthick', 'vijay@gmail.com'),
-  ('demo123', 'Ammar Ali',      'ammar@gmail.com'),
-  ('demo123', 'Raja Ram',       'raja@gmail.com');
+-- Demo users (password for all: demo123, stored as bcrypt hashes)
+INSERT INTO users (password_hash, full_name, email) VALUES
+  ('$2b$10$XsaHNwf6/ckFaU3aNyf59u2.obmRAYRtcOD4hqjxQ2Ib82AtI/0Wq', 'Manikandan',     'mani@gmail.com'),
+  ('$2b$10$WHEea5.WKEK5pd.OF4p5meuUroEGqJUT6QzkBUzSh3ji3c4tC485O', 'Hari vignesh',   'hari@gmail.com'),
+  ('$2b$10$QNjBu6TgvMNRmSotFpSb6O0GrW3Nn5olWtLNvoq7B0Jv1sbKaEWFa', 'Ashwin',         'ashwin@gmail.com'),
+  ('$2b$10$2B7hdCGisdJ6vt3LwMOjIeBKWGSl9nfJgscCYK4AKfb8nLvLDFrGm', 'Vijay Karthick', 'vijay@gmail.com'),
+  ('$2b$10$EoCs3.99yDny/hWFA1WW4eySZLVNYs1DGxI.bvDl2ruUkBKnvppLu', 'Ammar Ali',      'ammar@gmail.com'),
+  ('$2b$10$giILpXshwiMS85D7Mr6wAOq4XORd3VGfyidPCTq2En9wb9cOU13c.', 'Raja Ram',       'raja@gmail.com');
 
 -- Check: should return 6
 SELECT COUNT(*) AS users FROM users;
