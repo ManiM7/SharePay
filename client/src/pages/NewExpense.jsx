@@ -19,7 +19,6 @@ export default function NewExpense() {
   const [loadError, setLoadError] = useState('');
 
   const [title, setTitle] = useState('');
-  const [location, setLocation] = useState('');
   const [amount, setAmount] = useState('');
   const [description, setDescription] = useState('');
   const [participantIds, setParticipantIds] = useState([]);
@@ -64,7 +63,6 @@ export default function NewExpense() {
         body: {
           group_id: Number(groupId),
           title,
-          location,
           description,
           total_amount: amount.trim(),
           participant_ids: participantIds,
@@ -105,10 +103,6 @@ export default function NewExpense() {
           <p id="amount-hint" className={`field-hint${amount && amountProblem ? ' is-error' : ''}`}>
             {amount && amountProblem ? amountProblem : 'Up to 2 decimals, maximum ₹10,00,000.'}
           </p>
-
-          <label htmlFor="location">Location <span className="muted">(optional)</span></label>
-          <input id="location" className="input" maxLength={100} placeholder="e.g. Baga Beach, Goa"
-            value={location} onChange={(e) => setLocation(e.target.value)} />
 
           <label htmlFor="description">Description <span className="muted">(optional)</span></label>
           <textarea id="description" className="input" rows={2} maxLength={255}

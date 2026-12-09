@@ -30,8 +30,7 @@ CREATE TABLE expenses (
   id            SERIAL PRIMARY KEY,
   group_id      INTEGER       NOT NULL REFERENCES expense_groups(id) ON DELETE CASCADE,
   title         VARCHAR(80)   NOT NULL,
-  location      VARCHAR(100),
-  description   VARCHAR(255),
+  description   VARCHAR(255),                -- optional
   total_amount  NUMERIC(10,2) NOT NULL CHECK (total_amount > 0),
   created_by    INTEGER       NOT NULL REFERENCES users(id),
   created_at    TIMESTAMP     NOT NULL DEFAULT NOW()

@@ -53,11 +53,10 @@ async function isGroupMember(groupId, userId) {
 // ---------- routes ----------
 
 // POST /api/expenses
-// { group_id, title, location, description, total_amount, participant_ids: [..] }
+// { group_id, title, description (optional), total_amount, participant_ids: [..] }
 router.post('/', async (req, res, next) => {
   const groupId = Number(req.body.group_id);
   const title = (req.body.title || '').trim();
-  const location = (req.body.location || '').trim();
   const description = (req.body.description || '').trim();
   const totalPaise = toPaise(req.body.total_amount);
   const participantIds = parseIdList(req.body.participant_ids);
@@ -68,9 +67,6 @@ router.post('/', async (req, res, next) => {
   }
   if (title.length < 2 || title.length > 80) {
     return res.status(400).json({ message: 'Title must be 2 to 80 characters.' });
-  }
-  if (location.length > 100) {
-    return res.status(400).json({ message: 'Location can be at most 100 characters.' });
   }
   if (description.length > 255) {
     return res.status(400).json({ message: 'Description can be at most 255 characters.' });
@@ -119,9 +115,9 @@ router.post('/', async (req, res, next) => {
     await client.query('BEGIN');
 
     const expenseResult = await client.query(
-      `INSERT INTO expenses (group_id, title, location, description, total_amount, created_by)
-       VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
-      [groupId, title, location || null, description || null, paiseToRupees(totalPaise), req.user.id]
+      `INSERT INTO expenses (group_id, title, description, total_amount, created_by)
+       VALUES ($1, $2, $3, $4, $5) RETURNING id`,
+      [groupId, title, description || null, paiseToRupees(totalPaise), req.user.id]
     );
     const expenseId = expenseResult.rows[0].id;
 
@@ -191,7 +187,7 @@ router.get('/group/:groupId', async (req, res, next) => {
     }
 
     const result = await pool.query(
-      `SELECT e.id, e.title, e.location, e.total_amount, e.created_at,
+      `SELECT e.id, e.title, e.total_amount, e.created_at,
               e.created_by, u.full_name AS created_by_name,
               COUNT(ep.id)::int                                        AS participant_count,
               COUNT(*) FILTER (WHERE ep.status = 'paid')::int          AS paid_count,
@@ -220,7 +216,7 @@ router.get('/:id', async (req, res, next) => {
 
   try {
     const expenseResult = await pool.query(
-      `SELECT e.id, e.group_id, e.title, e.location, e.description, e.total_amount,
+      `SELECT e.id, e.group_id, e.title, e.description, e.total_amount,
               e.created_at, e.created_by,
               u.full_name AS created_by_name,
               g.name AS group_name

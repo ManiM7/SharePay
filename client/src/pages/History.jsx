@@ -129,7 +129,7 @@ function HistoryRow({ item }) {
       <td data-label="Expense" className="history-expense">
         <Link to={`/expenses/${item.expense_id}`}>{item.title}</Link>
         <span className="muted small">
-          {item.location ? `${item.location}, ` : ''}split {item.participant_count} ways
+          split {item.participant_count} ways
         </span>
       </td>
       <td data-label="Group">

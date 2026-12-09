@@ -57,7 +57,7 @@ export default function ExpenseDetail() {
       <header className="expense-header">
         <h1 className="page-title">{expense.title}</h1>
         <p className="muted">
-          {[expense.location, formatDate(expense.created_at)].filter(Boolean).join(', ')}
+          {formatDate(expense.created_at)}
           {' · '}Created by {isCreator ? 'you' : expense.created_by_name}
         </p>
         {expense.description && <p className="expense-desc">{expense.description}</p>}

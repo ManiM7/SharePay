@@ -11,7 +11,7 @@ within a group and tracking who has paid.
 There is only one role: **user**. Every user has the same permissions.
 
 1. A user logs in and creates a group, adding other registered users.
-2. Any group member adds an expense: title, location, description, total amount and the participants
+2. Any group member adds an expense: title, total amount, an optional description and the participants
    (the creator can include themselves).
 3. The total is split equally (calculated in paise, so the shares always add up exactly).
 4. Every participant, including the creator if selected, sees a pending share and clicks **Pay**.
@@ -91,7 +91,7 @@ No real money moves, but the payment is stored in PostgreSQL and the share is ma
 | POST | /api/groups | Create a group `{ name, member_ids }` |
 | GET  | /api/groups/:id | Group details and members (members only) |
 | POST | /api/groups/:id/members | Add members `{ user_ids }` (any group member) |
-| POST | /api/expenses | Create an expense and split it equally `{ group_id, title, location, description, total_amount, participant_ids }` |
+| POST | /api/expenses | Create an expense and split it equally `{ group_id, title, description?, total_amount, participant_ids }` |
 | GET  | /api/expenses/group/:groupId | A group's expenses with paid/pending progress |
 | GET  | /api/expenses/:id | One expense with every participant's share and status |
 | POST | /api/payments | Pay your pending share (simulated) `{ expense_id }` |
