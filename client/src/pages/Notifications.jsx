@@ -8,6 +8,7 @@ import { formatDateTime, timeAgo } from '../utils/format.js';
 // How each notification type looks
 const TYPE_STYLE = {
   group_added: { label: 'Added to group', symbol: <GroupIcon /> },
+  group_removed: { label: 'Removed from group', symbol: <GroupIcon /> },
   expense_created: { label: 'New expense', symbol: '+' },
   payment_request: { label: 'Payment request', symbol: '₹' },
   payment_received: { label: 'Payment received', symbol: '✓' },

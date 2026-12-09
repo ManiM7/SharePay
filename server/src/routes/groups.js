@@ -222,4 +222,115 @@ router.post('/:id/members', async (req, res, next) => {
   }
 });
 
+// DELETE /api/groups/:id/members/:userId -> any group member can remove a member (or leave).
+// Blocked while that person still has money to settle in this group, so no pending
+// payment is left without a member behind it. The last member cannot be removed.
+router.delete('/:id/members/:userId', async (req, res, next) => {
+  const groupId = Number(req.params.id);
+  const userId = Number(req.params.userId);
+
+  if (!Number.isInteger(groupId) || groupId <= 0 || !Number.isInteger(userId) || userId <= 0) {
+    return res.status(400).json({ message: 'Invalid group or member id.' });
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+
+    // Lock the group so two removals cannot both pass the "last member" check.
+    const groupResult = await client.query(
+      'SELECT name FROM expense_groups WHERE id = $1 FOR UPDATE',
+      [groupId]
+    );
+    if (groupResult.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ message: 'Group not found.' });
+    }
+    const groupName = groupResult.rows[0].name;
+
+    const membersResult = await client.query(
+      `SELECT m.user_id, u.full_name FROM group_members m JOIN users u ON u.id = m.user_id
+        WHERE m.group_id = $1`,
+      [groupId]
+    );
+    const members = membersResult.rows;
+    if (!members.some((m) => m.user_id === req.user.id)) {
+      await client.query('ROLLBACK');
+      return res.status(403).json({ message: 'You are not a member of this group.' });
+    }
+    const target = members.find((m) => m.user_id === userId);
+    if (!target) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ message: 'This person is not a member of this group.' });
+    }
+    if (members.length === 1) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({ message: 'The last member of a group cannot be removed.' });
+    }
+
+    const isSelf = userId === req.user.id;
+
+    // Unsettled money 1: a share they still have to pay in this group
+    const owesResult = await client.query(
+      `SELECT COUNT(*)::int AS count
+         FROM expense_participants ep JOIN expenses e ON e.id = ep.expense_id
+        WHERE e.group_id = $1 AND ep.user_id = $2 AND ep.status = 'pending'`,
+      [groupId, userId]
+    );
+    const unpaid = owesResult.rows[0].count;
+    if (unpaid > 0) {
+      await client.query('ROLLBACK');
+      const shares = unpaid === 1 ? '1 unpaid share' : `${unpaid} unpaid shares`;
+      return res.status(409).json({
+        message: isSelf
+          ? `You still have ${shares} in this group. Pay ${unpaid === 1 ? 'it' : 'them'} before leaving.`
+          : `${target.full_name} still has ${shares} in this group, so they can't be removed yet.`,
+      });
+    }
+
+    // Unsettled money 2: an expense they created where someone still owes them
+    const owedResult = await client.query(
+      `SELECT COUNT(DISTINCT e.id)::int AS count
+         FROM expenses e JOIN expense_participants ep ON ep.expense_id = e.id
+        WHERE e.group_id = $1 AND e.created_by = $2 AND ep.status = 'pending'`,
+      [groupId, userId]
+    );
+    const owedCount = owedResult.rows[0].count;
+    if (owedCount > 0) {
+      await client.query('ROLLBACK');
+      const expensesText = owedCount === 1 ? 'an expense' : `${owedCount} expenses`;
+      const verb = owedCount === 1 ? 'is' : 'are';
+      return res.status(409).json({
+        message: isSelf
+          ? `You created ${expensesText} in this group that ${verb} not fully paid yet. You can leave once everyone has paid.`
+          : `${target.full_name} created ${expensesText} in this group that ${verb} not fully paid yet, so they can't be removed until everyone has paid.`,
+      });
+    }
+
+    await client.query('DELETE FROM group_members WHERE group_id = $1 AND user_id = $2', [groupId, userId]);
+
+    // Tell the removed person (not needed when they left on their own).
+    // No group link: they can no longer open the group.
+    if (!isSelf) {
+      await notify(client, [{
+        user_id: userId,
+        type: 'group_removed',
+        message: `${req.user.full_name} removed you from ${groupName}`,
+        actor_id: req.user.id,
+      }]);
+    }
+
+    await client.query('COMMIT');
+    res.json({
+      left: isSelf,
+      message: isSelf ? `You left ${groupName}.` : `${target.full_name} was removed from the group.`,
+    });
+  } catch (err) {
+    await client.query('ROLLBACK');
+    next(err);
+  } finally {
+    client.release();
+  }
+});
+
 module.exports = router;

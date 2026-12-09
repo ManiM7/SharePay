@@ -421,8 +421,15 @@ router.get('/:id', async (req, res, next) => {
     }
     const expense = expenseResult.rows[0];
 
+    // Group members can view it, and so can anyone in the split who has since left the group.
     if (!(await isGroupMember(expense.group_id, req.user.id))) {
-      return res.status(403).json({ message: 'You are not a member of this group.' });
+      const inSplit = await pool.query(
+        'SELECT 1 FROM expense_participants WHERE expense_id = $1 AND user_id = $2',
+        [expenseId, req.user.id]
+      );
+      if (inSplit.rows.length === 0) {
+        return res.status(403).json({ message: 'You are not a member of this group.' });
+      }
     }
 
     const participantsResult = await pool.query(

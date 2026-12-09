@@ -10,13 +10,15 @@ within a group and tracking who has paid.
 ## How it works
 There is only one role: **user**. Every user has the same permissions.
 
-1. A user logs in and creates a group, adding other registered users.
+1. A user signs up (or logs in) with email and password, and creates a group, adding other registered users.
 2. Any group member adds an expense: title, total amount, an optional description and the participants
    (the creator can include themselves).
 3. The total is split equally (calculated in paise, so the shares always add up exactly).
 4. Every participant, including the creator if selected, sees a pending share and clicks **Pay**.
 5. The payment is simulated and stored in PostgreSQL; duplicate payments are blocked.
 6. Everyone sees who has paid and who is pending; the creator tracks progress on the dashboard.
+7. The creator can edit or delete their expense. Once anyone has paid, the amount and people
+   are locked and the expense can't be deleted, so completed payments are never changed.
 
 ## Project structure
 
@@ -90,6 +92,7 @@ No real money moves, but the payment is stored in PostgreSQL and the share is ma
 | POST | /api/groups | Create a group `{ name, member_ids }` |
 | GET  | /api/groups/:id | Group details and members (members only) |
 | POST | /api/groups/:id/members | Add members `{ user_ids }` (any group member) |
+| DELETE | /api/groups/:id/members/:userId | Remove a member or leave (any group member; blocked while they have unsettled payments) |
 | POST | /api/expenses | Create an expense and split it equally `{ group_id, title, description?, total_amount, participant_ids }` |
 | PUT  | /api/expenses/:id | Edit an expense (creator only); amount and people are locked once anyone has paid |
 | DELETE | /api/expenses/:id | Delete an expense (creator only, blocked once anyone has paid) |

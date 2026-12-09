@@ -61,7 +61,12 @@ export default function NewExpense({ editing = false }) {
         const groupData = await api(`/groups/${expense.group_id}`);
         setGroupId(expense.group_id);
         setGroup(groupData.group);
-        setMembers(groupData.members);
+        // Keep anyone in the split who has since left the group, so they stay visible.
+        const memberIds = groupData.members.map((m) => m.id);
+        const formerMembers = participants
+          .filter((p) => !memberIds.includes(p.id))
+          .map((p) => ({ id: p.id, full_name: `${p.full_name} (left group)`, email: p.email }));
+        setMembers([...groupData.members, ...formerMembers]);
       })
       .catch((err) => setLoadError(err.message));
   }, [editing, id, user.id]);

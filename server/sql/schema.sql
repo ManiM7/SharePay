@@ -64,7 +64,7 @@ CREATE TABLE notifications (
   id          SERIAL PRIMARY KEY,
   user_id     INTEGER      NOT NULL REFERENCES users(id),
   type        VARCHAR(20)  NOT NULL
-              CHECK (type IN ('group_added', 'expense_created', 'payment_request', 'payment_received')),
+              CHECK (type IN ('group_added', 'group_removed', 'expense_created', 'payment_request', 'payment_received')),
   message     VARCHAR(255) NOT NULL,
   group_id    INTEGER REFERENCES expense_groups(id) ON DELETE CASCADE,
   expense_id  INTEGER REFERENCES expenses(id) ON DELETE CASCADE,
