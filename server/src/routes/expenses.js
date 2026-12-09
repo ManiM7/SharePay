@@ -42,6 +42,27 @@ function parseIdList(value) {
   return [...new Set(ids)];
 }
 
+// Checks the fields shared by "create" and "edit".
+// Returns an error message, or '' when everything is valid.
+function checkExpenseFields(title, description, totalPaise, participantIds) {
+  if (title.length < 2 || title.length > 80) return 'Title must be 2 to 80 characters.';
+  if (description.length > 255) return 'Description can be at most 255 characters.';
+  if (totalPaise === null) return 'Enter the amount as a number with up to 2 decimals, e.g. 2500 or 2500.50.';
+  if (totalPaise <= 0) return 'Amount must be more than ₹0.';
+  if (totalPaise > MAX_AMOUNT_PAISE) return 'Amount can be at most ₹10,00,000.';
+  if (!participantIds || participantIds.length < 2) return 'Select at least 2 people to split with.';
+  if (totalPaise < participantIds.length) return 'Amount is too small to split between these people.';
+  return '';
+}
+
+// Creator first (if selected), so any leftover paisa from rounding goes to them.
+function creatorFirst(participantIds, creatorId) {
+  return [
+    ...participantIds.filter((id) => id === creatorId),
+    ...participantIds.filter((id) => id !== creatorId),
+  ];
+}
+
 async function isGroupMember(groupId, userId) {
   const result = await pool.query(
     'SELECT 1 FROM group_members WHERE group_id = $1 AND user_id = $2',
@@ -65,26 +86,9 @@ router.post('/', async (req, res, next) => {
   if (!Number.isInteger(groupId) || groupId <= 0) {
     return res.status(400).json({ message: 'Choose a valid group.' });
   }
-  if (title.length < 2 || title.length > 80) {
-    return res.status(400).json({ message: 'Title must be 2 to 80 characters.' });
-  }
-  if (description.length > 255) {
-    return res.status(400).json({ message: 'Description can be at most 255 characters.' });
-  }
-  if (totalPaise === null) {
-    return res.status(400).json({ message: 'Enter the amount as a number with up to 2 decimals, e.g. 2500 or 2500.50.' });
-  }
-  if (totalPaise <= 0) {
-    return res.status(400).json({ message: 'Amount must be more than ₹0.' });
-  }
-  if (totalPaise > MAX_AMOUNT_PAISE) {
-    return res.status(400).json({ message: 'Amount can be at most ₹10,00,000.' });
-  }
-  if (!participantIds || participantIds.length < 2) {
-    return res.status(400).json({ message: 'Select at least 2 people to split with.' });
-  }
-  if (totalPaise < participantIds.length) {
-    return res.status(400).json({ message: 'Amount is too small to split between these people.' });
+  const problem = checkExpenseFields(title, description, totalPaise, participantIds);
+  if (problem) {
+    return res.status(400).json({ message: problem });
   }
 
   try {
@@ -103,11 +107,7 @@ router.post('/', async (req, res, next) => {
     return next(err);
   }
 
-  // Creator first (if selected), so any leftover paisa from rounding goes to them.
-  const ordered = [
-    ...participantIds.filter((id) => id === req.user.id),
-    ...participantIds.filter((id) => id !== req.user.id),
-  ];
+  const ordered = creatorFirst(participantIds, req.user.id);
   const shares = splitEqually(totalPaise, ordered.length);
 
   const client = await pool.connect();
@@ -166,6 +166,143 @@ router.post('/', async (req, res, next) => {
 
     await client.query('COMMIT');
     res.status(201).json({ id: expenseId, message: 'Expense created and shared.' });
+  } catch (err) {
+    await client.query('ROLLBACK');
+    next(err);
+  } finally {
+    client.release();
+  }
+});
+
+// PUT /api/expenses/:id
+// { title, description (optional), total_amount, participant_ids: [..] }
+// Only the creator can edit. Shares are split again when the amount or the people change.
+// Once anyone has paid, the amount and the people are locked (paid records are never
+// changed), but the title and description can still be edited.
+router.put('/:id', async (req, res, next) => {
+  const expenseId = Number(req.params.id);
+  const title = (req.body.title || '').trim();
+  const description = (req.body.description || '').trim();
+  const totalPaise = toPaise(req.body.total_amount);
+  const participantIds = parseIdList(req.body.participant_ids);
+
+  if (!Number.isInteger(expenseId) || expenseId <= 0) {
+    return res.status(400).json({ message: 'Invalid expense id.' });
+  }
+  const problem = checkExpenseFields(title, description, totalPaise, participantIds);
+  if (problem) {
+    return res.status(400).json({ message: problem });
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+
+    // Lock the expense and all its shares, so a payment cannot happen halfway through the edit.
+    const expenseResult = await client.query(
+      'SELECT id, group_id, title, total_amount, created_by FROM expenses WHERE id = $1 FOR UPDATE',
+      [expenseId]
+    );
+    if (expenseResult.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ message: 'Expense not found.' });
+    }
+    const expense = expenseResult.rows[0];
+    if (expense.created_by !== req.user.id) {
+      await client.query('ROLLBACK');
+      return res.status(403).json({ message: 'Only the person who created this expense can edit it.' });
+    }
+
+    const currentResult = await client.query(
+      'SELECT id, user_id, share_amount, status FROM expense_participants WHERE expense_id = $1 FOR UPDATE',
+      [expenseId]
+    );
+    const current = currentResult.rows;
+    const currentIds = current.map((p) => p.user_id);
+
+    const amountChanged = toPaise(expense.total_amount) !== totalPaise;
+    const peopleChanged =
+      currentIds.length !== participantIds.length ||
+      participantIds.some((id) => !currentIds.includes(id));
+    const paidCount = current.filter((p) => p.status === 'paid').length;
+
+    if ((amountChanged || peopleChanged) && paidCount > 0) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({
+        message: `${paidCount} ${paidCount === 1 ? 'person has' : 'people have'} already paid, so the amount and the people in the split can no longer be changed. You can still edit the title and description.`,
+      });
+    }
+
+    if (peopleChanged) {
+      const memberCheck = await client.query(
+        'SELECT COUNT(*)::int AS count FROM group_members WHERE group_id = $1 AND user_id = ANY($2::int[])',
+        [expense.group_id, participantIds]
+      );
+      if (memberCheck.rows[0].count !== participantIds.length) {
+        await client.query('ROLLBACK');
+        return res.status(400).json({ message: 'Everyone in the split must be a member of this group.' });
+      }
+    }
+
+    await client.query(
+      'UPDATE expenses SET title = $1, description = $2, total_amount = $3 WHERE id = $4',
+      [title, description || null, paiseToRupees(totalPaise), expenseId]
+    );
+
+    // Split again. Only reached when nobody has paid, so every share here is still pending.
+    const notifications = [];
+    if (amountChanged || peopleChanged) {
+      const ordered = creatorFirst(participantIds, expense.created_by);
+      const shares = splitEqually(totalPaise, ordered.length);
+
+      // People taken out of the split lose their (unpaid) share.
+      await client.query(
+        'DELETE FROM expense_participants WHERE expense_id = $1 AND NOT (user_id = ANY($2::int[]))',
+        [expenseId, ordered]
+      );
+
+      for (let i = 0; i < ordered.length; i++) {
+        const userId = ordered[i];
+        const newShare = paiseToRupees(shares[i]);
+        const old = current.find((p) => p.user_id === userId);
+
+        if (old) {
+          await client.query(
+            'UPDATE expense_participants SET share_amount = $1 WHERE id = $2',
+            [newShare, old.id]
+          );
+        } else {
+          await client.query(
+            `INSERT INTO expense_participants (expense_id, user_id, share_amount, status)
+             VALUES ($1, $2, $3, 'pending')`,
+            [expenseId, userId, newShare]
+          );
+        }
+
+        // Tell people (other than the creator) about a new or changed share.
+        const shareChanged = !old || toPaise(old.share_amount) !== shares[i];
+        if (userId !== req.user.id && shareChanged) {
+          notifications.push({
+            user_id: userId,
+            type: 'payment_request',
+            message: old
+              ? `${req.user.full_name} updated ${title}: your share is now ${rupees(newShare)}`
+              : `${req.user.full_name} requested ${rupees(newShare)} for ${title}`,
+            group_id: expense.group_id,
+            expense_id: expenseId,
+            actor_id: req.user.id,
+          });
+        }
+      }
+    }
+    await notify(client, notifications);
+
+    await client.query('COMMIT');
+    res.json({
+      id: expenseId,
+      resplit: amountChanged || peopleChanged,
+      message: amountChanged || peopleChanged ? 'Expense updated and shares recalculated.' : 'Expense updated.',
+    });
   } catch (err) {
     await client.query('ROLLBACK');
     next(err);

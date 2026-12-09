@@ -30,6 +30,7 @@ export default function App() {
           <Route path="/groups/:id" element={<GroupDetail />} />
           <Route path="/groups/:id/expenses/new" element={<NewExpense />} />
           <Route path="/expenses/:id" element={<ExpenseDetail />} />
+          <Route path="/expenses/:id/edit" element={<NewExpense editing />} />
           <Route path="/expenses/:id/pay" element={<PayShare />} />
           <Route path="/payments/:id" element={<PaymentSuccess />} />
           <Route path="/history" element={<History />} />

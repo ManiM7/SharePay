@@ -13,13 +13,6 @@ const SALT_ROUNDS = 10;
 const MIN_PASSWORD_LENGTH = 6;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-// Accounts created by sql/schema.sql. Only these are offered as one-tap demo
-// logins, because people who sign up choose their own passwords.
-const DEMO_EMAILS = [
-  'mani@gmail.com', 'hari@gmail.com', 'ashwin@gmail.com',
-  'vijay@gmail.com', 'ammar@gmail.com', 'raja@gmail.com',
-];
-
 // POST /api/auth/login  { email, password }
 router.post('/login', async (req, res, next) => {
   const email = (req.body.email || '').trim().toLowerCase();
@@ -98,19 +91,6 @@ router.post('/signup', async (req, res, next) => {
 // GET /api/auth/me  -> the currently logged-in user
 router.get('/me', requireUser, (req, res) => {
   res.json({ user: req.user });
-});
-
-// GET /api/auth/demo-users -> list of demo accounts shown on the login page
-router.get('/demo-users', async (req, res, next) => {
-  try {
-    const result = await pool.query(
-      'SELECT id, email, full_name FROM users WHERE email = ANY($1) ORDER BY id',
-      [DEMO_EMAILS]
-    );
-    res.json({ users: result.rows, password: 'demo123' });
-  } catch (err) {
-    next(err);
-  }
 });
 
 module.exports = router;

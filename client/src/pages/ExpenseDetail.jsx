@@ -53,9 +53,17 @@ export default function ExpenseDetail() {
           Expense created and shared with {sharedWith} {sharedWith === 1 ? 'person' : 'people'}.
         </p>
       )}
+      {location.state?.updatedMessage && (
+        <p className="form-success banner" role="status">{location.state.updatedMessage}</p>
+      )}
 
       <header className="expense-header">
-        <h1 className="page-title">{expense.title}</h1>
+        <div className="expense-title-row">
+          <h1 className="page-title">{expense.title}</h1>
+          {isCreator && (
+            <Link to={`/expenses/${expense.id}/edit`} className="btn btn-ghost btn-small">Edit</Link>
+          )}
+        </div>
         <p className="muted">
           {formatDate(expense.created_at)}
           {' · '}Created by {isCreator ? 'you' : expense.created_by_name}

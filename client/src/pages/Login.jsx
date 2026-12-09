@@ -1,9 +1,7 @@
-// Login page: email/password form plus one-tap demo accounts.
-import { useEffect, useState } from 'react';
+// Login page: email/password form.
+import { useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
-import { api } from '../api.js';
-import Avatar from '../components/Avatar.jsx';
 import AuthStory from '../components/AuthStory.jsx';
 
 export default function Login() {
@@ -15,13 +13,6 @@ export default function Login() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
-  const [demo, setDemo] = useState({ users: [], password: '' });
-
-  useEffect(() => {
-    api('/auth/demo-users')
-      .then(setDemo)
-      .catch(() => setDemo({ users: [], password: '' }));
-  }, []);
 
   // Already logged in? Go straight to the app.
   if (user) return <Navigate to="/" replace />;
@@ -45,12 +36,6 @@ export default function Login() {
   function handleSubmit(event) {
     event.preventDefault();
     signIn(email, password);
-  }
-
-  function loginAsDemo(demoUser) {
-    setEmail(demoUser.email);
-    setPassword(demo.password);
-    signIn(demoUser.email, demo.password);
   }
 
   return (
@@ -99,31 +84,6 @@ export default function Login() {
           <p className="auth-switch">
             New to SharePay? <Link to="/signup">Create an account</Link>
           </p>
-
-          {demo.users.length > 0 && (
-            <div className="demo">
-              <p className="demo-title">
-                Try a demo account <span className="muted">(password: {demo.password})</span>
-              </p>
-              <div className="demo-grid">
-                {demo.users.map((u) => (
-                  <button
-                    key={u.id}
-                    type="button"
-                    className="demo-user"
-                    onClick={() => loginAsDemo(u)}
-                    disabled={submitting}
-                  >
-                    <Avatar name={u.full_name} size={32} />
-                    <span className="demo-user-text">
-                      <strong>{u.full_name}</strong>
-                      <small>{u.email}</small>
-                    </span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
         </div>
       </main>
     </div>

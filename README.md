@@ -85,7 +85,6 @@ No real money moves, but the payment is stored in PostgreSQL and the share is ma
 | POST | /api/auth/signup | Create an account with `{ full_name, email, password }` |
 | POST | /api/auth/login | Log in with `{ email, password }` |
 | GET  | /api/auth/me | Current user (needs `x-user-id` header) |
-| GET  | /api/auth/demo-users | Demo accounts for the login page |
 | GET  | /api/users | All registered users (member picker) |
 | GET  | /api/groups | Groups the current user belongs to |
 | POST | /api/groups | Create a group `{ name, member_ids }` |
