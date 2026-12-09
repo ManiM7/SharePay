@@ -59,10 +59,8 @@ export default function GroupDetail() {
                 <Avatar name={m.full_name} size={42} />
                 <div className="member-info">
                   <strong>{m.full_name}</strong>
-                  <span className="muted">@{m.username} · {m.upi_id}</span>
                   <span className="member-contact">
                     <a href={`mailto:${m.email}`}>{m.email}</a>
-                    {m.phone && <a href={`tel:${m.phone}`}>{m.phone}</a>}
                   </span>
                 </div>
               </li>

@@ -91,8 +91,8 @@ router.get('/:id', async (req, res, next) => {
   try {
     const result = await pool.query(
       `SELECT p.id, p.amount, p.transaction_ref, p.paid_at,
-              p.payer_id, payer.full_name AS payer_name, payer.upi_id AS payer_upi,
-              p.payee_id, payee.full_name AS payee_name, payee.upi_id AS payee_upi,
+              p.payer_id, payer.full_name AS payer_name,
+              p.payee_id, payee.full_name AS payee_name,
               e.id AS expense_id, e.title AS expense_title,
               g.id AS group_id, g.name AS group_name
          FROM payments p

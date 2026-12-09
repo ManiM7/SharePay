@@ -80,7 +80,6 @@ export default function PayShare() {
           <Avatar name={expense.created_by_name} size={56} />
           <p className="muted">{ownExpense ? 'Your own share for' : 'Paying'}</p>
           <h1>{ownExpense ? expense.title : expense.created_by_name}</h1>
-          <p className="muted small">{expense.created_by_upi}</p>
         </div>
 
         <p className="pay-amount">{formatRupees(myShare.share_amount)}</p>

@@ -11,7 +11,7 @@ export default function MemberPicker({ users, selectedIds, onChange }) {
 
   const term = search.trim().toLowerCase();
   const visible = users.filter(
-    (u) => u.full_name.toLowerCase().includes(term) || u.username.toLowerCase().includes(term)
+    (u) => u.full_name.toLowerCase().includes(term) || u.email.toLowerCase().includes(term)
   );
   const selectedUsers = users.filter((u) => selectedIds.includes(u.id));
 
@@ -36,7 +36,7 @@ export default function MemberPicker({ users, selectedIds, onChange }) {
       <input
         type="search"
         className="input"
-        placeholder="Search by name or username"
+        placeholder="Search by name or email"
         value={search}
         onChange={(e) => setSearch(e.target.value)}
         aria-label="Search people"
@@ -57,7 +57,7 @@ export default function MemberPicker({ users, selectedIds, onChange }) {
                 <Avatar name={u.full_name} size={36} />
                 <span className="picker-text">
                   <strong>{u.full_name}</strong>
-                  <small>@{u.username}</small>
+                  <small>{u.email}</small>
                 </span>
                 <span className="check" aria-hidden="true">{selected ? '✓' : '+'}</span>
               </button>

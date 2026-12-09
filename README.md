@@ -63,8 +63,8 @@ npm run dev              # http://localhost:5173
 ```
 
 ## Demo accounts
-All demo users use the password **demo123**:
-`mani`, `hari`, `ashwin`, `vijay`, `ammar`, `raja`
+Log in with your email. All demo users use the password **demo123**:
+`mani@gmail.com`, `hari@gmail.com`, `ashwin@gmail.com`, `vijay@gmail.com`, `ammar@gmail.com`, `raja@gmail.com`
 
 ## Reset the demo
 To start a demo from a clean state, run this in the `server` folder:
@@ -82,7 +82,7 @@ No real money moves, but the payment is stored in PostgreSQL and the share is ma
 | Method | Route | Description |
 |---|---|---|
 | GET  | /api/health | Server + database status |
-| POST | /api/auth/login | Log in with `{ username, password }` |
+| POST | /api/auth/login | Log in with `{ email, password }` |
 | GET  | /api/auth/me | Current user (needs `x-user-id` header) |
 | GET  | /api/auth/demo-users | Demo accounts for the login page |
 | GET  | /api/users | All registered users (member picker) |

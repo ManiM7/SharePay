@@ -144,7 +144,7 @@ function StatusList({ title, people, creatorId, userId, empty, showReceipts = fa
                 {p.id === userId && <span className="muted"> (you)</span>}
               </strong>
               <span className="muted small">
-                {isPaid ? `Paid on ${formatDate(p.paid_at)}` : `@${p.username}`}
+                {isPaid ? `Paid on ${formatDate(p.paid_at)}` : p.email}
                 {p.id === creatorId && ', created this expense'}
               </span>
               {p.payment_id && (showReceipts || p.id === userId) && (

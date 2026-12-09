@@ -1,17 +1,11 @@
--- SharePay: complete database setup.
--- Run this once in an empty database called sharepay_db (for example in pgAdmin's Query Tool).
--- Only the demo users are inserted. Groups, expenses, payments and notifications
--- are created by using the app.
+
 
 -- 1. Users (one role: every user has the same permissions)
 CREATE TABLE users (
   id          SERIAL PRIMARY KEY,
-  username    VARCHAR(50)  NOT NULL UNIQUE,
-  password    VARCHAR(50)  NOT NULL,          -- plain text: prototype only
+  password    VARCHAR(50)  NOT NULL,
   full_name   VARCHAR(100) NOT NULL,
-  email       VARCHAR(120) NOT NULL UNIQUE,
-  phone       VARCHAR(15),
-  upi_id      VARCHAR(60),
+  email       VARCHAR(120) NOT NULL UNIQUE,   -- login identifier
   created_at  TIMESTAMP    NOT NULL DEFAULT NOW()
 );
 
@@ -90,13 +84,13 @@ CREATE INDEX idx_payments_payee             ON payments (payee_id);
 CREATE INDEX idx_notifications_user         ON notifications (user_id, is_read, created_at DESC);
 
 -- Demo users (password for all: demo123)
-INSERT INTO users (username, password, full_name, email, phone, upi_id) VALUES
-  ('mani',   'demo123', 'Manikandan',     'mani@gmail.com',   '9876500001', 'mani@okdemo'),
-  ('hari',   'demo123', 'Hari vignesh',   'hari@gmail.com',   '9876500002', 'hari@okdemo'),
-  ('ashwin', 'demo123', 'Ashwin',         'ashwin@gmail.com', '9876500003', 'ashwin@okdemo'),
-  ('vijay',  'demo123', 'Vijay Karthick', 'vijay@gmail.com',  '9876500004', 'vijay@okdemo'),
-  ('ammar',  'demo123', 'Ammar Ali',      'ammar@gmail.com',  '9876500005', 'ammar@okdemo'),
-  ('raja',   'demo123', 'Raja Ram',       'raja@gmail.com',   '9876500006', 'raja@okdemo');
+INSERT INTO users (password, full_name, email) VALUES
+  ('demo123', 'Manikandan',     'mani@gmail.com'),
+  ('demo123', 'Hari vignesh',   'hari@gmail.com'),
+  ('demo123', 'Ashwin',         'ashwin@gmail.com'),
+  ('demo123', 'Vijay Karthick', 'vijay@gmail.com'),
+  ('demo123', 'Ammar Ali',      'ammar@gmail.com'),
+  ('demo123', 'Raja Ram',       'raja@gmail.com');
 
 -- Check: should return 6
 SELECT COUNT(*) AS users FROM users;

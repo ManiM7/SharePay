@@ -62,7 +62,7 @@ export default function Layout() {
           <Avatar name={user.full_name} size={38} />
           <div className="side-user-text">
             <strong>{user.full_name}</strong>
-            <span>@{user.username}</span>
+            <span>{user.email}</span>
           </div>
           <button className="icon-btn" onClick={handleLogout} aria-label="Log out" title="Log out">
             <LogoutIcon />

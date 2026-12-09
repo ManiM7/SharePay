@@ -9,7 +9,7 @@ const router = express.Router();
 router.get('/', requireUser, async (req, res, next) => {
   try {
     const result = await pool.query(
-      'SELECT id, username, full_name, email, phone, upi_id FROM users ORDER BY full_name'
+      'SELECT id, full_name, email FROM users ORDER BY full_name'
     );
     res.json({ users: result.rows });
   } catch (err) {

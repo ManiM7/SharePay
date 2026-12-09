@@ -14,7 +14,7 @@ async function requireUser(req, res, next) {
 
   try {
     const result = await pool.query(
-      'SELECT id, username, full_name, email, phone, upi_id, created_at FROM users WHERE id = $1',
+      'SELECT id, full_name, email, created_at FROM users WHERE id = $1',
       [userId]
     );
 

@@ -1,4 +1,4 @@
-// Login page: username/password form plus one-tap demo accounts.
+// Login page: email/password form plus one-tap demo accounts.
 import { useEffect, useState } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
@@ -13,7 +13,7 @@ export default function Login() {
   const navigate = useNavigate();
   const location = useLocation();
 
-  const [username, setUsername] = useState('');
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -28,15 +28,15 @@ export default function Login() {
   // Already logged in? Go straight to the app.
   if (user) return <Navigate to="/" replace />;
 
-  async function signIn(name, pass) {
+  async function signIn(mail, pass) {
     setError('');
-    if (!name.trim() || !pass) {
-      setError('Enter both username and password.');
+    if (!mail.trim() || !pass) {
+      setError('Enter both email and password.');
       return;
     }
     setSubmitting(true);
     try {
-      await login(name, pass);
+      await login(mail, pass);
       navigate(location.state?.from || '/', { replace: true });
     } catch (err) {
       setError(err.message);
@@ -46,13 +46,13 @@ export default function Login() {
 
   function handleSubmit(event) {
     event.preventDefault();
-    signIn(username, password);
+    signIn(email, password);
   }
 
   function loginAsDemo(demoUser) {
-    setUsername(demoUser.username);
+    setEmail(demoUser.email);
     setPassword(demo.password);
-    signIn(demoUser.username, demo.password);
+    signIn(demoUser.email, demo.password);
   }
 
   return (
@@ -63,7 +63,6 @@ export default function Login() {
         </div>
 
         <div className="slip">
-          <p className="slip-place">Beach-side dinner, Kovalam</p>
           <p className="slip-total">₹2,500</p>
           <p className="slip-math">split between 5 friends</p>
           <ul className="slip-rows">
@@ -94,13 +93,14 @@ export default function Login() {
           <p className="muted">Split expenses with your friends and groups.</p>
 
           <form onSubmit={handleSubmit} noValidate>
-            <label htmlFor="username">Username</label>
+            <label htmlFor="email">Email</label>
             <input
-              id="username"
-              autoComplete="username"
+              id="email"
+              type="email"
+              autoComplete="email"
               autoCapitalize="none"
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
             />
 
             <label htmlFor="password">Password</label>
@@ -140,7 +140,7 @@ export default function Login() {
                     <Avatar name={u.full_name} size={32} />
                     <span className="demo-user-text">
                       <strong>{u.full_name}</strong>
-                      <small>@{u.username}</small>
+                      <small>{u.email}</small>
                     </span>
                   </button>
                 ))}

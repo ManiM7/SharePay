@@ -52,8 +52,8 @@ export default function PaymentSuccess() {
         <dl className="receipt-details">
           <div><dt>For</dt><dd>{payment.expense_title}</dd></div>
           <div><dt>Group</dt><dd>{payment.group_name}</dd></div>
-          <div><dt>From</dt><dd>{payment.payer_name} <span className="muted">({payment.payer_upi})</span></dd></div>
-          <div><dt>To</dt><dd>{payment.payee_name} <span className="muted">({payment.payee_upi})</span></dd></div>
+          <div><dt>From</dt><dd>{payment.payer_name}</dd></div>
+          <div><dt>To</dt><dd>{payment.payee_name}</dd></div>
           <div><dt>Payment</dt><dd>Simulated (demo)</dd></div>
           <div><dt>Date</dt><dd>{formatDateTime(payment.paid_at)}</dd></div>
           <div><dt>Transaction ID</dt><dd className="txn-ref">{payment.transaction_ref}</dd></div>

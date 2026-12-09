@@ -177,13 +177,10 @@ export default function Dashboard() {
             <Avatar name={user.full_name} size={48} />
             <div>
               <strong>{user.full_name}</strong>
-              <span className="muted small">@{user.username}</span>
+              <span className="muted small">{user.email}</span>
             </div>
           </div>
           <dl className="profile-list">
-            <div><dt>Email</dt><dd>{user.email}</dd></div>
-            <div><dt>Phone</dt><dd>{user.phone || '—'}</dd></div>
-            <div><dt>UPI ID</dt><dd>{user.upi_id || '—'}</dd></div>
             <div><dt>Received</dt><dd>{formatRupees(summary.received_amount)} from {plural(summary.received_payments, 'payment')}</dd></div>
           </dl>
         </div>
