@@ -311,6 +311,59 @@ router.put('/:id', async (req, res, next) => {
   }
 });
 
+// DELETE /api/expenses/:id
+// Only the creator can delete, and only while nobody has paid: completed payments
+// are never removed (there is no refund system). Deleting also removes the shares
+// and the expense's notifications (ON DELETE CASCADE).
+router.delete('/:id', async (req, res, next) => {
+  const expenseId = Number(req.params.id);
+  if (!Number.isInteger(expenseId) || expenseId <= 0) {
+    return res.status(400).json({ message: 'Invalid expense id.' });
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+
+    // Lock the expense and its shares, so nobody can pay while it is being deleted.
+    const expenseResult = await client.query(
+      'SELECT id, group_id, created_by FROM expenses WHERE id = $1 FOR UPDATE',
+      [expenseId]
+    );
+    if (expenseResult.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ message: 'Expense not found.' });
+    }
+    const expense = expenseResult.rows[0];
+    if (expense.created_by !== req.user.id) {
+      await client.query('ROLLBACK');
+      return res.status(403).json({ message: 'Only the person who created this expense can delete it.' });
+    }
+
+    await client.query('SELECT id FROM expense_participants WHERE expense_id = $1 FOR UPDATE', [expenseId]);
+    const paidResult = await client.query(
+      'SELECT COUNT(*)::int AS count FROM payments WHERE expense_id = $1',
+      [expenseId]
+    );
+    const paidCount = paidResult.rows[0].count;
+    if (paidCount > 0) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({
+        message: `This expense can't be deleted because ${paidCount} ${paidCount === 1 ? 'payment has' : 'payments have'} already been made.`,
+      });
+    }
+
+    await client.query('DELETE FROM expenses WHERE id = $1', [expenseId]);
+    await client.query('COMMIT');
+    res.json({ group_id: expense.group_id, message: 'Expense deleted.' });
+  } catch (err) {
+    await client.query('ROLLBACK');
+    next(err);
+  } finally {
+    client.release();
+  }
+});
+
 // GET /api/expenses/group/:groupId -> all expenses of a group with payment progress
 router.get('/group/:groupId', async (req, res, next) => {
   const groupId = Number(req.params.groupId);

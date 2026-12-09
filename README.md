@@ -91,6 +91,8 @@ No real money moves, but the payment is stored in PostgreSQL and the share is ma
 | GET  | /api/groups/:id | Group details and members (members only) |
 | POST | /api/groups/:id/members | Add members `{ user_ids }` (any group member) |
 | POST | /api/expenses | Create an expense and split it equally `{ group_id, title, description?, total_amount, participant_ids }` |
+| PUT  | /api/expenses/:id | Edit an expense (creator only); amount and people are locked once anyone has paid |
+| DELETE | /api/expenses/:id | Delete an expense (creator only, blocked once anyone has paid) |
 | GET  | /api/expenses/group/:groupId | A group's expenses with paid/pending progress |
 | GET  | /api/expenses/:id | One expense with every participant's share and status |
 | POST | /api/payments | Pay your pending share (simulated) `{ expense_id }` |

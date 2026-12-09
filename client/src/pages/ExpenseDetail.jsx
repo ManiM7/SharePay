@@ -1,6 +1,6 @@
 // One expense: totals, each person's share, and who has / hasn't paid.
 import { useEffect, useState } from 'react';
-import { Link, useLocation, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../api.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import Avatar from '../components/Avatar.jsx';
@@ -11,9 +11,13 @@ export default function ExpenseDetail() {
   const { id } = useParams();
   const { user } = useAuth();
   const location = useLocation();
+  const navigate = useNavigate();
   const [expense, setExpense] = useState(null);
   const [participants, setParticipants] = useState([]);
   const [error, setError] = useState('');
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
 
   useEffect(() => {
     api(`/expenses/${id}`)
@@ -44,6 +48,21 @@ export default function ExpenseDetail() {
   const sharedWith = participants.filter((p) => p.id !== expense.created_by).length;
   const myShare = participants.find((p) => p.id === user.id);
 
+  async function handleDelete() {
+    setDeleting(true);
+    setDeleteError('');
+    try {
+      await api(`/expenses/${expense.id}`, { method: 'DELETE' });
+      navigate(`/groups/${expense.group_id}`, {
+        replace: true,
+        state: { deletedMessage: `"${expense.title}" was deleted.` },
+      });
+    } catch (err) {
+      setDeleteError(err.message);
+      setDeleting(false);
+    }
+  }
+
   return (
     <section>
       <Link to={`/groups/${expense.group_id}`} className="back-link">‹ {expense.group_name}</Link>
@@ -61,7 +80,13 @@ export default function ExpenseDetail() {
         <div className="expense-title-row">
           <h1 className="page-title">{expense.title}</h1>
           {isCreator && (
-            <Link to={`/expenses/${expense.id}/edit`} className="btn btn-ghost btn-small">Edit</Link>
+            <div className="expense-actions">
+              <Link to={`/expenses/${expense.id}/edit`} className="btn btn-ghost btn-small">Edit</Link>
+              <button type="button" className="btn btn-ghost btn-small btn-danger-text"
+                onClick={() => { setConfirmingDelete(true); setDeleteError(''); }}>
+                Delete
+              </button>
+            </div>
           )}
         </div>
         <p className="muted">
@@ -70,6 +95,43 @@ export default function ExpenseDetail() {
         </p>
         {expense.description && <p className="expense-desc">{expense.description}</p>}
       </header>
+
+      {/* Delete confirmation (creator only). Blocked once anyone has paid. */}
+      {confirmingDelete && (
+        <div className="panel confirm-box" role="alertdialog" aria-labelledby="confirm-delete-title">
+          {paid.length > 0 ? (
+            <>
+              <p id="confirm-delete-title">
+                <strong>This expense can't be deleted.</strong>{' '}
+                {paid.length} {paid.length === 1 ? 'person has' : 'people have'} already paid, and
+                completed payments are never removed. You can still edit the title and description.
+              </p>
+              <div className="confirm-actions">
+                <button type="button" className="btn btn-ghost btn-small" onClick={() => setConfirmingDelete(false)}>
+                  OK
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <p id="confirm-delete-title">
+                <strong>Delete "{expense.title}"?</strong>{' '}
+                Everyone's shares for this expense are removed. This can't be undone.
+              </p>
+              {deleteError && <p className="form-error" role="alert">{deleteError}</p>}
+              <div className="confirm-actions">
+                <button type="button" className="btn btn-danger btn-small" onClick={handleDelete} disabled={deleting}>
+                  {deleting ? 'Deleting…' : 'Delete expense'}
+                </button>
+                <button type="button" className="btn btn-ghost btn-small" onClick={() => setConfirmingDelete(false)}
+                  disabled={deleting}>
+                  Cancel
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      )}
 
       {/* My own share: pay button when pending, receipt link when paid */}
       {myShare && myShare.status === 'pending' && (

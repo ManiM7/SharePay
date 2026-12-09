@@ -673,6 +673,14 @@ button:disabled { cursor: not-allowed; opacity: 0.6; }
 .expense-header .page-title { margin-bottom: 6px; }
 .expense-title-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .expense-title-row .btn { flex-shrink: 0; }
+.expense-actions { display: flex; gap: 8px; flex-shrink: 0; }
+.btn-danger { background: var(--danger); color: #fff; }
+.btn-danger:hover:not(:disabled) { background: #963a30; }
+.btn-danger-text { color: var(--danger); }
+.btn-danger-text:hover { border-color: var(--danger); }
+.confirm-box { margin-bottom: 20px; border-left: 4px solid var(--danger); }
+.confirm-box .form-error { margin: 12px 0 0; }
+.confirm-actions { display: flex; gap: 8px; margin-top: 14px; }
 .expense-desc { margin-top: 8px; max-width: 65ch; }
 
 .split-summary {

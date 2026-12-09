@@ -1,6 +1,6 @@
 // One group's details: info, members, expenses, and adding members (any member can add).
 import { useCallback, useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useLocation, useParams } from 'react-router-dom';
 import { api } from '../api.js';
 import Avatar from '../components/Avatar.jsx';
 import MemberPicker from '../components/MemberPicker.jsx';
@@ -9,6 +9,7 @@ import { formatDate, plural } from '../utils/format.js';
 
 export default function GroupDetail() {
   const { id } = useParams();
+  const location = useLocation();
   const [group, setGroup] = useState(null);
   const [members, setMembers] = useState([]);
   const [error, setError] = useState('');
@@ -39,6 +40,10 @@ export default function GroupDetail() {
   return (
     <section>
       <Link to="/groups" className="back-link">‹ Groups</Link>
+
+      {location.state?.deletedMessage && (
+        <p className="form-success banner" role="status">{location.state.deletedMessage}</p>
+      )}
 
       <header className="group-header">
         <h1 className="page-title">{group.name}</h1>
