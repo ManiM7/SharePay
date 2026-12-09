@@ -12,7 +12,8 @@ router.get('/', async (req, res, next) => {
 
   try {
     // Run the independent queries at the same time.
-    const [shares, together, paidOut, toReceive, received, groups, sharedWithMe, collecting, activity] =
+    const [shares, together, paidOut, toReceive, received, groups, sharedWithMe, tracking, activity,
+      trackingTotals, balances, byGroup] =
       await Promise.all([
         // 1. My own shares across all expenses
         pool.query(
@@ -76,19 +77,22 @@ router.get('/', async (req, res, next) => {
           [userId]
         ),
 
-        // 8. Expenses I created that still have pending shares (creator tracking)
+        // 8. Expenses I created (open ones first), with paid vs pending money and who is in the split
         pool.query(
-          `SELECT e.id AS expense_id, e.title, g.name AS group_name,
-                  COUNT(ep.id)::int                                   AS participant_count,
-                  COUNT(*) FILTER (WHERE ep.status = 'paid')::int     AS paid_count,
-                  SUM(ep.share_amount) FILTER (WHERE ep.status = 'pending') AS pending_amount
+          `SELECT e.id AS expense_id, e.title, g.name AS group_name, e.total_amount,
+                  COUNT(ep.id)::int                                                     AS participant_count,
+                  COUNT(*) FILTER (WHERE ep.status = 'paid')::int                       AS paid_count,
+                  COALESCE(SUM(ep.share_amount) FILTER (WHERE ep.status = 'paid'), 0)    AS paid_amount,
+                  COALESCE(SUM(ep.share_amount) FILTER (WHERE ep.status = 'pending'), 0) AS pending_amount,
+                  JSON_AGG(JSON_BUILD_OBJECT('name', u.full_name, 'is_me', u.id = $1, 'status', ep.status)
+                           ORDER BY ep.status DESC, u.full_name)                        AS people
              FROM expenses e
              JOIN expense_groups g        ON g.id = e.group_id
              JOIN expense_participants ep ON ep.expense_id = e.id
+             JOIN users u                 ON u.id = ep.user_id
             WHERE e.created_by = $1
             GROUP BY e.id, g.name
-           HAVING COUNT(*) FILTER (WHERE ep.status = 'pending') > 0
-            ORDER BY e.created_at DESC, e.id DESC
+            ORDER BY (COUNT(*) FILTER (WHERE ep.status = 'pending') > 0) DESC, e.created_at DESC, e.id DESC
             LIMIT 5`,
           [userId]
         ),
@@ -124,6 +128,64 @@ router.get('/', async (req, res, next) => {
            LIMIT 8`,
           [userId]
         ),
+
+        // 10. Totals over every expense I created: money paid vs still pending, open vs fully paid
+        pool.query(
+          `SELECT COALESCE(SUM(ep.share_amount) FILTER (WHERE ep.status = 'paid'), 0)    AS paid,
+                  COALESCE(SUM(ep.share_amount) FILTER (WHERE ep.status = 'pending'), 0) AS pending,
+                  COUNT(DISTINCT e.id)::int                                             AS expense_count,
+                  COUNT(DISTINCT e.id) FILTER (WHERE ep.status = 'pending')::int        AS open_count
+             FROM expenses e
+             JOIN expense_participants ep ON ep.expense_id = e.id
+            WHERE e.created_by = $1`,
+          [userId]
+        ),
+
+        // 11. Settle up: per person, what I owe them and what they owe me (pending shares only)
+        pool.query(
+          `SELECT other.id, other.full_name,
+                  SUM(x.i_owe)                    AS i_owe,
+                  SUM(x.they_owe)                 AS they_owe,
+                  SUM(CASE WHEN x.i_owe > 0 THEN 1 ELSE 0 END)::int    AS i_owe_count,
+                  SUM(CASE WHEN x.they_owe > 0 THEN 1 ELSE 0 END)::int AS they_owe_count,
+                  -- the oldest share I still owe this person, so the Pay button can open it
+                  (ARRAY_AGG(x.expense_id ORDER BY x.created_at, x.expense_id)
+                     FILTER (WHERE x.i_owe > 0))[1]                     AS next_expense_id,
+                  (ARRAY_AGG(x.i_owe ORDER BY x.created_at, x.expense_id)
+                     FILTER (WHERE x.i_owe > 0))[1]                     AS next_share
+             FROM (
+               -- shares I owe to the creator
+               SELECT e.created_by AS other_id, e.id AS expense_id, e.created_at,
+                      ep.share_amount AS i_owe, 0::numeric AS they_owe
+                 FROM expense_participants ep JOIN expenses e ON e.id = ep.expense_id
+                WHERE ep.user_id = $1 AND e.created_by <> $1 AND ep.status = 'pending'
+               UNION ALL
+               -- shares others owe me on expenses I created
+               SELECT ep.user_id, e.id, e.created_at, 0::numeric, ep.share_amount
+                 FROM expense_participants ep JOIN expenses e ON e.id = ep.expense_id
+                WHERE e.created_by = $1 AND ep.user_id <> $1 AND ep.status = 'pending'
+             ) x
+             JOIN users other ON other.id = x.other_id
+            GROUP BY other.id, other.full_name
+            ORDER BY ABS(SUM(x.they_owe) - SUM(x.i_owe)) DESC, other.full_name`,
+          [userId]
+        ),
+
+        // 12. My share of spending per group (paid + pending), largest first
+        pool.query(
+          `SELECT g.id, g.name,
+                  SUM(ep.share_amount)                                               AS total,
+                  COALESCE(SUM(ep.share_amount) FILTER (WHERE ep.status = 'paid'), 0) AS paid,
+                  COUNT(*)::int                                                      AS share_count
+             FROM expense_participants ep
+             JOIN expenses e       ON e.id = ep.expense_id
+             JOIN expense_groups g ON g.id = e.group_id
+            WHERE ep.user_id = $1
+            GROUP BY g.id, g.name
+            ORDER BY SUM(ep.share_amount) DESC, g.name
+            LIMIT 6`,
+          [userId]
+        ),
       ]);
 
     const s = shares.rows[0];
@@ -144,7 +206,10 @@ router.get('/', async (req, res, next) => {
         active_groups: groups.rows[0].count,
       },
       shared: sharedWithMe.rows,
-      collecting: collecting.rows,
+      tracking: tracking.rows,
+      tracking_totals: trackingTotals.rows[0],
+      balances: balances.rows,
+      by_group: byGroup.rows,
       activity: activity.rows,
     });
   } catch (err) {

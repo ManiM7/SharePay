@@ -1,10 +1,11 @@
-// Dashboard: balance, payment progress, stats, things to pay/collect, recent activity.
+// Dashboard: balance, payment progress, stats, things to pay/collect, charts, settle up, recent activity.
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import Avatar from '../components/Avatar.jsx';
 import ProgressBar from '../components/ProgressBar.jsx';
+import { PaidPendingBar, PaidPendingLegend, RankedBars } from '../components/Charts.jsx';
 import { formatDate, formatDateTime, formatRupees, plural } from '../utils/format.js';
 
 export default function Dashboard() {
@@ -30,7 +31,7 @@ export default function Dashboard() {
   }
   if (!data) return <p className="muted">Loading your dashboard…</p>;
 
-  const { summary, shared, collecting, activity } = data;
+  const { summary, shared, tracking, tracking_totals: totals, balances, by_group: byGroup, activity } = data;
   const shareTotal = Number(summary.my_share_total);
   const sharePaid = Number(summary.my_share_paid);
   const percentPaid = shareTotal > 0 ? Math.round((sharePaid / shareTotal) * 100) : 0;
@@ -119,27 +120,79 @@ export default function Dashboard() {
               ))}
             </ul>
           )}
+          {shared.length > 0 && (
+            <Link to="/history" className="panel-foot-link">See all your shares in History ›</Link>
+          )}
         </div>
 
-        {/* Expenses I created that still have pending shares */}
+        {/* Expenses I created: money paid vs pending, overall and per expense */}
         <div className="panel">
-          <h2 className="panel-title">Tracking your expenses</h2>
-          {collecting.length === 0 ? (
-            <p className="muted">No pending payments on expenses you created.</p>
+          <div className="panel-head">
+            <h2 className="panel-title">Tracking your expenses</h2>
+            {totals.expense_count > 0 && (
+              <span className="muted small">
+                {totals.open_count} open, {totals.expense_count - totals.open_count} fully paid
+              </span>
+            )}
+          </div>
+          {tracking.length === 0 ? (
+            <>
+              <p className="muted">
+                Expenses you create show up here, with how much has been paid and who is still pending.
+              </p>
+              <Link to="/groups" className="btn btn-ghost btn-small empty-action">Add an expense</Link>
+            </>
           ) : (
-            <ul className="dash-list">
-              {collecting.map((item) => (
-                <li key={item.expense_id} className="collect-item">
-                  <Link to={`/expenses/${item.expense_id}`} className="dash-item-main">
-                    <strong>{item.title}</strong>
-                    <span className="muted small">
-                      {item.paid_count} of {item.participant_count} paid, {formatRupees(item.pending_amount)} pending
-                    </span>
-                  </Link>
-                  <ProgressBar value={item.paid_count} max={item.participant_count} label={`${item.title} progress`} />
-                </li>
-              ))}
-            </ul>
+            <>
+              <div className="track-overview">
+                <p className="track-headline">
+                  <strong>{formatRupees(totals.paid)}</strong>
+                  <span className="muted"> paid of {formatRupees(Number(totals.paid) + Number(totals.pending))}</span>
+                </p>
+                <PaidPendingBar paid={totals.paid} pending={totals.pending} size="thick"
+                  label="All expenses you created" />
+                <PaidPendingLegend paid={totals.paid} pending={totals.pending} />
+                <p className="muted small track-received">
+                  Received from others so far: <strong>{formatRupees(summary.received_amount)}</strong>{' '}
+                  ({plural(summary.received_payments, 'payment')})
+                </p>
+              </div>
+
+              <ul className="track-list">
+                {tracking.map((item) => {
+                  const done = Number(item.pending_amount) === 0;
+                  const paidPeople = item.people.filter((p) => p.status === 'paid');
+                  const pendingPeople = item.people.filter((p) => p.status === 'pending');
+                  return (
+                    <li key={item.expense_id}>
+                      <div className="track-row-head">
+                        <Link to={`/expenses/${item.expense_id}`} className="dash-item-main">
+                          <strong>{item.title}</strong>
+                          <span className="muted small">
+                            {item.group_name}, {item.paid_count} of {item.participant_count} paid
+                          </span>
+                        </Link>
+                        {done ? (
+                          <span className="tag tag-paid">Fully paid</span>
+                        ) : (
+                          <span className="track-amount">
+                            <strong>{formatRupees(item.pending_amount)}</strong>
+                            <span className="muted small"> pending</span>
+                          </span>
+                        )}
+                      </div>
+                      <PaidPendingBar paid={item.paid_amount} pending={item.pending_amount} label={item.title}>
+                        <p className="tip-title">{item.title}</p>
+                        <p><strong>{formatRupees(item.paid_amount)}</strong> paid by {nameList(paidPeople)}</p>
+                        {pendingPeople.length > 0 && (
+                          <p><strong>{formatRupees(item.pending_amount)}</strong> pending from {nameList(pendingPeople)}</p>
+                        )}
+                      </PaidPendingBar>
+                    </li>
+                  );
+                })}
+              </ul>
+            </>
           )}
         </div>
 
@@ -147,7 +200,10 @@ export default function Dashboard() {
         <div className="panel dash-activity">
           <h2 className="panel-title">Recent activity</h2>
           {activity.length === 0 ? (
-            <p className="muted">Nothing yet. Create a group and add an expense to get started.</p>
+            <>
+              <p className="muted">Nothing yet. Create a group and add an expense to get started.</p>
+              <Link to="/groups/new" className="btn btn-primary btn-small empty-action">Create a group</Link>
+            </>
           ) : (
             <ul className="activity-list">
               {activity.map((a) => (
@@ -171,22 +227,87 @@ export default function Dashboard() {
           )}
         </div>
 
-        {/* Profile */}
-        <div className="panel dash-profile">
-          <div className="dash-profile-head">
-            <Avatar name={user.full_name} size={48} />
-            <div>
-              <strong>{user.full_name}</strong>
-              <span className="muted small">{user.email}</span>
-            </div>
+        <div className="dash-side">
+          {/* Settle up: what I owe each person and what they owe me */}
+          <div className="panel">
+            <h2 className="panel-title">Settle up</h2>
+            {balances.length === 0 ? (
+              <p className="muted">You're all settled up. Nobody owes you and you owe nobody.</p>
+            ) : (
+              <ul className="settle-list">
+                {balances.map((b) => {
+                  const iOwe = Number(b.i_owe);
+                  const theyOwe = Number(b.they_owe);
+                  const net = theyOwe - iOwe;
+                  return (
+                    <li key={b.id}>
+                      <Avatar name={b.full_name} size={36} />
+                      <div className="settle-text">
+                        <strong>{b.full_name}</strong>
+                        <span className="muted small">
+                          {iOwe > 0 && theyOwe > 0
+                            ? `You owe ${formatRupees(iOwe)}, they owe ${formatRupees(theyOwe)}`
+                            : iOwe > 0
+                              ? `${plural(b.i_owe_count, 'share')} to pay`
+                              : `${plural(b.they_owe_count, 'share')} pending`}
+                        </span>
+                      </div>
+                      <div className="settle-side">
+                        <span className={`tag ${net >= 0 ? 'tag-paid' : 'tag-pending'}`}>
+                          {net >= 0 ? 'Owes you' : 'You owe'} {formatRupees(Math.abs(net))}
+                        </span>
+                        {iOwe > 0 && b.next_expense_id && (
+                          <Link to={`/expenses/${b.next_expense_id}/pay`} className="btn btn-pay btn-small">
+                            Pay {formatRupees(b.next_share)}
+                          </Link>
+                        )}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+            {balances.some((b) => Number(b.i_owe) > 0 && Number(b.they_owe) > 0) && (
+              <p className="muted small settle-note">
+                Shares are paid one by one, so the amount shown is the difference: it is not deducted automatically.
+              </p>
+            )}
           </div>
-          <dl className="profile-list">
-            <div><dt>Received</dt><dd>{formatRupees(summary.received_amount)} from {plural(summary.received_payments, 'payment')}</dd></div>
-          </dl>
+
+          {/* My share of spending per group */}
+          <div className="panel">
+            <h2 className="panel-title">Your spending by group</h2>
+            {byGroup.length === 0 ? (
+              <p className="muted">Your share of each group's expenses will show here.</p>
+            ) : (
+              <RankedBars
+                label="Your share of spending per group"
+                rows={byGroup.map((g) => ({
+                  key: g.id,
+                  label: g.name,
+                  value: g.total,
+                  tip: (
+                    <>
+                      <p className="tip-title">{g.name}</p>
+                      <p><strong>{formatRupees(g.total)}</strong> your share in {plural(g.share_count, 'expense')}</p>
+                      <p><strong>{formatRupees(g.paid)}</strong> paid, {formatRupees(Number(g.total) - Number(g.paid))} pending</p>
+                    </>
+                  ),
+                }))}
+              />
+            )}
+          </div>
         </div>
       </div>
     </section>
   );
+}
+
+// ["Hari", "You", "Ammar"] -> "Hari, you and Ammar"
+function nameList(people) {
+  const names = people.map((p) => (p.is_me ? 'you' : p.name));
+  if (names.length <= 1) return names.join('');
+  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 }
 
 // Turns an activity row into a readable sentence from my point of view.

@@ -523,6 +523,9 @@ button:disabled { cursor: not-allowed; opacity: 0.6; }
 .member-info .muted { font-size: 0.88rem; }
 .member-contact { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 0.88rem; }
 .member-contact a { color: var(--ink-soft); overflow-wrap: anywhere; }
+.member-info { flex: 1; }
+.member-actions { display: flex; gap: 6px; flex-shrink: 0; align-self: center; }
+.member-confirm-hint { margin-top: 12px; }
 
 @media (max-width: 1024px) {
   .detail-grid { grid-template-columns: 1fr; }
@@ -948,7 +951,15 @@ button:disabled { cursor: not-allowed; opacity: 0.6; }
 .dash-item-main { display: flex; flex-direction: column; min-width: 0; color: inherit; text-decoration: none; line-height: 1.35; }
 .dash-item-main:hover strong { text-decoration: underline; }
 .dash-list .btn-small { flex-shrink: 0; }
-.collect-item { flex-direction: column; align-items: stretch !important; gap: 8px !important; }
+.dash-grid > .panel { display: flex; flex-direction: column; }
+.empty-action { margin-top: 14px; align-self: flex-start; }
+.panel-foot-link {
+  margin-top: auto;
+  padding-top: 16px;
+  color: var(--ink-soft);
+  font-weight: 600;
+  font-size: 0.92rem;
+}
 
 .activity-list { list-style: none; margin: 0; padding: 0; }
 .activity-list li {
@@ -969,18 +980,107 @@ button:disabled { cursor: not-allowed; opacity: 0.6; }
 .activity-amount.is-payment { color: var(--leaf); }
 .activity-amount:hover { text-decoration: underline; }
 
-.dash-profile-head { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
-.dash-profile-head div { display: flex; flex-direction: column; line-height: 1.3; }
-.profile-list { margin: 0; }
-.profile-list > div {
+/* Right column under the top row: two cards stacked to fill the height beside Recent activity */
+.dash-side { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+.dash-side > .panel:last-child { flex: 1; }
+
+/* ----- Tracking your expenses ----- */
+.track-overview { padding-bottom: 18px; margin-bottom: 4px; border-bottom: 1px solid var(--line); }
+.track-headline { margin: 0 0 10px; }
+.track-headline strong {
+  font-family: var(--font-display);
+  font-size: 1.7rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+.track-received { margin: 10px 0 0; }
+.track-received strong { color: var(--ink); }
+
+.track-list { list-style: none; margin: 0; padding: 0; }
+.track-list li { padding: 14px 0; border-top: 1px solid var(--line); }
+.track-list li:first-child { border-top: 0; }
+.track-list li:last-child { padding-bottom: 0; }
+.track-row-head {
   display: flex;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 8px 0;
+  margin-bottom: 8px;
+}
+.track-amount { flex-shrink: 0; font-variant-numeric: tabular-nums; }
+
+/* ----- Charts (components/Charts.jsx) ----- */
+.chart-hover { position: relative; outline: none; border-radius: 999px; }
+.chart-hover:focus-visible { box-shadow: 0 0 0 3px var(--card), 0 0 0 5px var(--ink); }
+
+/* Paid / pending bar: the two parts are separated by a 2px gap, not a border */
+.pp-track { display: flex; gap: 2px; width: 100%; border-radius: 999px; overflow: hidden; background: var(--paper); }
+.pp-thin .pp-track { height: 8px; }
+.pp-thick .pp-track { height: 14px; }
+.pp-seg { display: block; height: 100%; min-width: 4px; flex-basis: 0; transition: filter 0.15s; }
+.pp-paid { background: var(--leaf); }
+.pp-pending { background: var(--marigold); }
+.pp-bar:hover .pp-seg, .pp-bar:focus-visible .pp-seg { filter: brightness(1.08); }
+
+.chart-legend { display: flex; flex-wrap: wrap; gap: 6px 18px; list-style: none; margin: 10px 0 0; padding: 0; font-size: 0.9rem; color: var(--muted); }
+.chart-legend li { display: flex; align-items: center; gap: 6px; }
+.chart-legend strong { color: var(--ink); font-variant-numeric: tabular-nums; }
+.swatch { width: 10px; height: 10px; border-radius: 3px; flex-shrink: 0; }
+.swatch-paid { background: var(--leaf); }
+.swatch-pending { background: var(--marigold); }
+
+/* Ranked bars: one colour, largest first, value at the end of the label row */
+.ranked-bars { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+.ranked-head { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 6px; font-size: 0.92rem; }
+.ranked-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ranked-value { flex-shrink: 0; font-variant-numeric: tabular-nums; }
+.ranked-track { height: 10px; background: var(--paper); }
+.ranked-fill { display: block; height: 100%; border-radius: 0 4px 4px 0; background: var(--ink-soft); transition: background 0.15s; }
+.ranked-track:hover .ranked-fill, .ranked-track:focus-visible .ranked-fill { background: var(--ink); }
+
+/* Tooltip: shown on hover and on keyboard focus */
+.chart-tip {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 10px);
+  z-index: 20;
+  width: max-content;
+  max-width: min(320px, 80vw);
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--ink);
+  color: #fff;
+  font-size: 0.85rem;
+  line-height: 1.45;
+  box-shadow: 0 8px 24px rgba(21, 35, 59, 0.22);
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(4px);
+  transition: opacity 0.12s, transform 0.12s, visibility 0.12s;
+  pointer-events: none;
+}
+.chart-tip p { margin: 0; }
+.chart-tip .tip-title { font-weight: 700; margin-bottom: 4px; }
+.chart-hover:hover .chart-tip, .chart-hover:focus-visible .chart-tip { opacity: 1; visibility: visible; transform: none; }
+
+/* ----- Settle up ----- */
+.settle-list { list-style: none; margin: 0; padding: 0; }
+.settle-list li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
   border-top: 1px solid var(--line);
 }
-.profile-list dt { color: var(--muted); }
-.profile-list dd { margin: 0; font-weight: 600; text-align: right; overflow-wrap: anywhere; }
+.settle-list li:first-child { border-top: 0; padding-top: 0; }
+.settle-text { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.35; }
+.settle-side { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; flex-shrink: 0; }
+.settle-side .tag { font-variant-numeric: tabular-nums; }
+.settle-note { margin: 14px 0 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  .chart-tip, .pp-seg, .ranked-fill { transition: none; }
+}
 
 @media (max-width: 1024px) {
   .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -990,6 +1090,8 @@ button:disabled { cursor: not-allowed; opacity: 0.6; }
 
 @media (max-width: 860px) {
   .dash-grid { grid-template-columns: 1fr; }
+  /* One column: keep the actionable cards (settle up, charts) above the long activity list */
+  .dash-activity { order: 1; }
 }
 
 @media (max-width: 520px) {
