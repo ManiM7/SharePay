@@ -222,7 +222,8 @@ router.post('/:id/members', async (req, res, next) => {
   }
 });
 
-// DELETE /api/groups/:id/members/:userId -> any group member can remove a member (or leave).
+// DELETE /api/groups/:id/members/:userId -> only the group's creator can remove another member;
+// any member can remove themselves (leave the group).
 // Blocked while that person still has money to settle in this group, so no pending
 // payment is left without a member behind it. The last member cannot be removed.
 router.delete('/:id/members/:userId', async (req, res, next) => {
@@ -239,7 +240,7 @@ router.delete('/:id/members/:userId', async (req, res, next) => {
 
     // Lock the group so two removals cannot both pass the "last member" check.
     const groupResult = await client.query(
-      'SELECT name FROM expense_groups WHERE id = $1 FOR UPDATE',
+      'SELECT name, created_by FROM expense_groups WHERE id = $1 FOR UPDATE',
       [groupId]
     );
     if (groupResult.rows.length === 0) {
@@ -247,6 +248,7 @@ router.delete('/:id/members/:userId', async (req, res, next) => {
       return res.status(404).json({ message: 'Group not found.' });
     }
     const groupName = groupResult.rows[0].name;
+    const groupCreatorId = groupResult.rows[0].created_by;
 
     const membersResult = await client.query(
       `SELECT m.user_id, u.full_name FROM group_members m JOIN users u ON u.id = m.user_id
@@ -269,6 +271,12 @@ router.delete('/:id/members/:userId', async (req, res, next) => {
     }
 
     const isSelf = userId === req.user.id;
+
+    // Removing someone else is only allowed for the person who created the group.
+    if (!isSelf && req.user.id !== groupCreatorId) {
+      await client.query('ROLLBACK');
+      return res.status(403).json({ message: 'Only the person who created this group can remove members.' });
+    }
 
     // Unsettled money 1: a share they still have to pay in this group
     const owesResult = await client.query(

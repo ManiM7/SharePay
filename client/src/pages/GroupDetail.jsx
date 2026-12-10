@@ -1,4 +1,5 @@
-// One group's details: info, members, expenses, and adding/removing members (any member can).
+// One group's details: info, members, expenses, and adding/removing members.
+// Any member can add people and leave; only the group's creator can remove other members.
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../api.js';
@@ -80,7 +81,7 @@ export default function GroupDetail() {
 
       <GroupExpenses groupId={group.id} />
 
-      {/* Every member has the same permissions, so everyone can add and remove members */}
+      {/* Any member can add people and leave; only the group's creator can remove others */}
       <div className="detail-grid">
         <div className="panel">
           <h2 className="panel-title">Members <span className="muted">({members.length})</span></h2>
@@ -88,6 +89,8 @@ export default function GroupDetail() {
             {members.map((m) => {
               const isMe = m.id === user.id;
               const confirming = removingId === m.id;
+              // You can always leave yourself; removing someone else needs the group's creator.
+              const canRemove = isMe || group.created_by === user.id;
               return (
                 <li key={m.id} className="member-row">
                   <Avatar name={m.full_name} size={42} />
@@ -100,7 +103,7 @@ export default function GroupDetail() {
                       <a href={`mailto:${m.email}`}>{m.email}</a>
                     </span>
                   </div>
-                  {members.length > 1 && (
+                  {members.length > 1 && canRemove && (
                     <div className="member-actions">
                       {confirming ? (
                         <>

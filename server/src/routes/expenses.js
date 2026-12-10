@@ -190,11 +190,6 @@ router.put('/:id', async (req, res, next) => {
 
   // Only the creator can edit (checked below), so the creator is the logged-in user.
   const ordered = creatorFirst(participantIds, req.user.id);
-  const split = calculateShares(splitMethod, totalPaise, ordered, req.body.split_values);
-  if (split.error) {
-    return res.status(400).json({ message: split.error });
-  }
-  const { shares, splitValues } = split;
 
   const client = await pool.connect();
   try {
@@ -234,6 +229,22 @@ router.put('/:id', async (req, res, next) => {
       currentIds.length !== participantIds.length ||
       participantIds.some((id) => !currentIds.includes(id));
     const methodChanged = expense.split_method !== splitMethod;
+    const paidCount = current.filter((p) => p.status === 'paid').length;
+    const lockedMessage = `${paidCount} ${paidCount === 1 ? 'person has' : 'people have'} already paid, so the amount, the people and how it is split can no longer be changed. You can still edit the description.`;
+
+    // Checked before the split itself, so a paid expense always gets this clear message.
+    if (paidCount > 0 && (amountChanged || peopleChanged || methodChanged)) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ message: lockedMessage });
+    }
+
+    const split = calculateShares(splitMethod, totalPaise, ordered, req.body.split_values);
+    if (split.error) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({ message: split.error });
+    }
+    const { shares, splitValues } = split;
+
     // Same total, people and method, but someone's amount (or weight / %) is different.
     const sharesChanged = ordered.some((userId, i) => {
       const old = current.find((p) => p.user_id === userId);
@@ -241,13 +252,10 @@ router.put('/:id', async (req, res, next) => {
       return !old || toPaise(old.share_amount) !== shares[i] || oldValue !== splitValues[i];
     });
     const resplit = amountChanged || peopleChanged || methodChanged || sharesChanged;
-    const paidCount = current.filter((p) => p.status === 'paid').length;
 
     if (resplit && paidCount > 0) {
       await client.query('ROLLBACK');
-      return res.status(409).json({
-        message: `${paidCount} ${paidCount === 1 ? 'person has' : 'people have'} already paid, so the amount, the people and how it is split can no longer be changed. You can still edit the description.`,
-      });
+      return res.status(409).json({ message: lockedMessage });
     }
 
     if (peopleChanged) {

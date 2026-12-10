@@ -6,6 +6,7 @@ import { useAuth } from '../context/AuthContext.jsx';
 import Avatar from '../components/Avatar.jsx';
 import ProgressBar from '../components/ProgressBar.jsx';
 import { formatDate, formatRupees } from '../utils/format.js';
+import { SPLIT_METHODS } from '../utils/split.js';
 
 export default function ExpenseDetail() {
   const { id } = useParams();
@@ -45,6 +46,7 @@ export default function ExpenseDetail() {
   const isCreator = expense.created_by === user.id;
   const shareAmounts = participants.map((p) => Number(p.share_amount));
   const sameShare = shareAmounts.every((s) => s === shareAmounts[0]);
+  const method = SPLIT_METHODS.find((m) => m.value === expense.split_method) || SPLIT_METHODS[0];
   const sharedWith = participants.filter((p) => p.id !== expense.created_by).length;
   const myShare = participants.find((p) => p.id === user.id);
 
@@ -162,8 +164,17 @@ export default function ExpenseDetail() {
           <strong>{participants.length}</strong>
         </div>
         <div>
-          <span className="muted">{sameShare ? 'Each pays' : 'Each pays about'}</span>
-          <strong>{formatRupees(Math.min(...shareAmounts))}</strong>
+          {sameShare ? (
+            <>
+              <span className="muted">Each pays</span>
+              <strong>{formatRupees(shareAmounts[0])}</strong>
+            </>
+          ) : (
+            <>
+              <span className="muted">Split</span>
+              <strong>{method.label}</strong>
+            </>
+          )}
         </div>
         <div className="split-summary-progress">
           <ProgressBar value={paid.length} max={participants.length} label="Payment progress" />
@@ -180,6 +191,7 @@ export default function ExpenseDetail() {
           people={pending}
           creatorId={expense.created_by}
           userId={user.id}
+          splitMethod={expense.split_method}
           empty="Everyone has paid."
         />
         <StatusList
@@ -187,6 +199,7 @@ export default function ExpenseDetail() {
           people={paid}
           creatorId={expense.created_by}
           userId={user.id}
+          splitMethod={expense.split_method}
           showReceipts={isCreator}
           empty="No payments yet."
         />
@@ -196,7 +209,8 @@ export default function ExpenseDetail() {
 }
 
 // showReceipts: the expense creator can open the receipt of every payment they received.
-function StatusList({ title, people, creatorId, userId, empty, showReceipts = false }) {
+// splitMethod: weighted / percentage splits show each person's weight or % next to their amount.
+function StatusList({ title, people, creatorId, userId, empty, splitMethod, showReceipts = false }) {
   const isPaid = title === 'Paid';
   return (
     <div className={`panel status-list ${isPaid ? 'is-paid' : 'is-pending'}`}>
@@ -221,7 +235,15 @@ function StatusList({ title, people, creatorId, userId, empty, showReceipts = fa
                 <Link to={`/payments/${p.payment_id}`} className="small receipt-link">View receipt</Link>
               )}
             </div>
-            <span className={`tag ${isPaid ? 'tag-paid' : 'tag-pending'}`}>{formatRupees(p.share_amount)}</span>
+            <span className="status-amount">
+              <span className={`tag ${isPaid ? 'tag-paid' : 'tag-pending'}`}>{formatRupees(p.share_amount)}</span>
+              {p.split_value !== null && splitMethod === 'weighted' && (
+                <span className="small muted">weight {Number(p.split_value)}</span>
+              )}
+              {p.split_value !== null && splitMethod === 'percentage' && (
+                <span className="small muted">{Number(p.split_value)}%</span>
+              )}
+            </span>
           </li>
         ))}
       </ul>
