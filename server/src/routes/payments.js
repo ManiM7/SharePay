@@ -23,9 +23,11 @@ router.post('/', async (req, res, next) => {
 
     // Lock my share row so two clicks on "Pay" cannot both succeed.
     const shareResult = await client.query(
-      `SELECT ep.id, ep.share_amount, ep.status, e.created_by, e.title, e.group_id
+      `SELECT ep.id, ep.share_amount, ep.status, e.created_by, e.group_id,
+              COALESCE(e.title, e.description, 'Expense in ' || g.name) AS title
          FROM expense_participants ep
-         JOIN expenses e ON e.id = ep.expense_id
+         JOIN expenses e       ON e.id = ep.expense_id
+         JOIN expense_groups g ON g.id = e.group_id
         WHERE ep.expense_id = $1 AND ep.user_id = $2
           FOR UPDATE OF ep`,
       [expenseId, req.user.id]
@@ -93,7 +95,7 @@ router.get('/:id', async (req, res, next) => {
       `SELECT p.id, p.amount, p.transaction_ref, p.paid_at,
               p.payer_id, payer.full_name AS payer_name,
               p.payee_id, payee.full_name AS payee_name,
-              e.id AS expense_id, e.title AS expense_title,
+              e.id AS expense_id, COALESCE(e.title, e.description, 'Expense in ' || g.name) AS expense_title,
               g.id AS group_id, g.name AS group_name
          FROM payments p
          JOIN users payer      ON payer.id = p.payer_id

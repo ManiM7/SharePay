@@ -44,8 +44,7 @@ function parseIdList(value) {
 
 // Checks the fields shared by "create" and "edit".
 // Returns an error message, or '' when everything is valid.
-function checkExpenseFields(title, description, totalPaise, participantIds) {
-  if (title.length < 2 || title.length > 80) return 'Title must be 2 to 80 characters.';
+function checkExpenseFields(description, totalPaise, participantIds) {
   if (description.length > 255) return 'Description can be at most 255 characters.';
   if (totalPaise === null) return 'Enter the amount as a number with up to 2 decimals, e.g. 2500 or 2500.50.';
   if (totalPaise <= 0) return 'Amount must be more than ₹0.';
@@ -53,6 +52,13 @@ function checkExpenseFields(title, description, totalPaise, participantIds) {
   if (!participantIds || participantIds.length < 2) return 'Select at least 2 people to split with.';
   if (totalPaise < participantIds.length) return 'Amount is too small to split between these people.';
   return '';
+}
+
+// The name shown for an expense. Expenses no longer have a title (older ones still do),
+// so it falls back to the description, then to "Expense in <group>".
+// SQL queries use the same rule: COALESCE(e.title, e.description, 'Expense in ' || g.name)
+function expenseLabel(title, description, groupName) {
+  return title || description || `Expense in ${groupName}`;
 }
 
 // Creator first (if selected), so any leftover paisa from rounding goes to them.
@@ -74,10 +80,9 @@ async function isGroupMember(groupId, userId) {
 // ---------- routes ----------
 
 // POST /api/expenses
-// { group_id, title, description (optional), total_amount, participant_ids: [..] }
+// { group_id, description (optional), total_amount, participant_ids: [..] }
 router.post('/', async (req, res, next) => {
   const groupId = Number(req.body.group_id);
-  const title = (req.body.title || '').trim();
   const description = (req.body.description || '').trim();
   const totalPaise = toPaise(req.body.total_amount);
   const participantIds = parseIdList(req.body.participant_ids);
@@ -86,7 +91,7 @@ router.post('/', async (req, res, next) => {
   if (!Number.isInteger(groupId) || groupId <= 0) {
     return res.status(400).json({ message: 'Choose a valid group.' });
   }
-  const problem = checkExpenseFields(title, description, totalPaise, participantIds);
+  const problem = checkExpenseFields(description, totalPaise, participantIds);
   if (problem) {
     return res.status(400).json({ message: problem });
   }
@@ -115,11 +120,20 @@ router.post('/', async (req, res, next) => {
     await client.query('BEGIN');
 
     const expenseResult = await client.query(
-      `INSERT INTO expenses (group_id, title, description, total_amount, created_by)
-       VALUES ($1, $2, $3, $4, $5) RETURNING id`,
-      [groupId, title, description || null, paiseToRupees(totalPaise), req.user.id]
+      `INSERT INTO expenses (group_id, description, total_amount, created_by)
+       VALUES ($1, $2, $3, $4) RETURNING id`,
+      [groupId, description || null, paiseToRupees(totalPaise), req.user.id]
     );
     const expenseId = expenseResult.rows[0].id;
+
+    const groupResult = await client.query(
+      `SELECT g.name, ARRAY_AGG(m.user_id) AS member_ids
+         FROM expense_groups g JOIN group_members m ON m.group_id = g.id
+        WHERE g.id = $1 GROUP BY g.name`,
+      [groupId]
+    );
+    const { name: groupName, member_ids: memberIds } = groupResult.rows[0];
+    const label = expenseLabel(null, description, groupName);
 
     // Every selected participant (the creator too, if selected) starts as pending
     // and completes their own share with the Pay button.
@@ -139,25 +153,18 @@ router.post('/', async (req, res, next) => {
       requests.push({
         user_id: ordered[i],
         type: 'payment_request',
-        message: `${req.user.full_name} requested ${rupees(paiseToRupees(shares[i]))} for ${title}`,
+        message: `${req.user.full_name} requested ${rupees(paiseToRupees(shares[i]))} for ${label}`,
         group_id: groupId,
         expense_id: expenseId,
         actor_id: req.user.id,
       });
     }
     // Other group members (not in the split) just hear about the new expense.
-    const groupResult = await client.query(
-      `SELECT g.name, ARRAY_AGG(m.user_id) AS member_ids
-         FROM expense_groups g JOIN group_members m ON m.group_id = g.id
-        WHERE g.id = $1 GROUP BY g.name`,
-      [groupId]
-    );
-    const { name: groupName, member_ids: memberIds } = groupResult.rows[0];
     const onlyInformed = memberIds.filter((id) => id !== req.user.id && !ordered.includes(id));
     const informs = onlyInformed.map((userId) => ({
       user_id: userId,
       type: 'expense_created',
-      message: `${req.user.full_name} added ${title} (${rupees(paiseToRupees(totalPaise))}) in ${groupName}`,
+      message: `${req.user.full_name} added ${label} (${rupees(paiseToRupees(totalPaise))}) in ${groupName}`,
       group_id: groupId,
       expense_id: expenseId,
       actor_id: req.user.id,
@@ -175,13 +182,13 @@ router.post('/', async (req, res, next) => {
 });
 
 // PUT /api/expenses/:id
-// { title, description (optional), total_amount, participant_ids: [..] }
+// { description (optional), total_amount, participant_ids: [..] }
 // Only the creator can edit. Shares are split again when the amount or the people change.
 // Once anyone has paid, the amount and the people are locked (paid records are never
-// changed), but the title and description can still be edited.
+// changed), but the description can still be edited.
+// An older expense keeps its title; it is no longer edited from the form.
 router.put('/:id', async (req, res, next) => {
   const expenseId = Number(req.params.id);
-  const title = (req.body.title || '').trim();
   const description = (req.body.description || '').trim();
   const totalPaise = toPaise(req.body.total_amount);
   const participantIds = parseIdList(req.body.participant_ids);
@@ -189,7 +196,7 @@ router.put('/:id', async (req, res, next) => {
   if (!Number.isInteger(expenseId) || expenseId <= 0) {
     return res.status(400).json({ message: 'Invalid expense id.' });
   }
-  const problem = checkExpenseFields(title, description, totalPaise, participantIds);
+  const problem = checkExpenseFields(description, totalPaise, participantIds);
   if (problem) {
     return res.status(400).json({ message: problem });
   }
@@ -200,7 +207,10 @@ router.put('/:id', async (req, res, next) => {
 
     // Lock the expense and all its shares, so a payment cannot happen halfway through the edit.
     const expenseResult = await client.query(
-      'SELECT id, group_id, title, total_amount, created_by FROM expenses WHERE id = $1 FOR UPDATE',
+      `SELECT e.id, e.group_id, e.title, e.total_amount, e.created_by, g.name AS group_name
+         FROM expenses e JOIN expense_groups g ON g.id = e.group_id
+        WHERE e.id = $1
+          FOR UPDATE OF e`,
       [expenseId]
     );
     if (expenseResult.rows.length === 0) {
@@ -229,7 +239,7 @@ router.put('/:id', async (req, res, next) => {
     if ((amountChanged || peopleChanged) && paidCount > 0) {
       await client.query('ROLLBACK');
       return res.status(409).json({
-        message: `${paidCount} ${paidCount === 1 ? 'person has' : 'people have'} already paid, so the amount and the people in the split can no longer be changed. You can still edit the title and description.`,
+        message: `${paidCount} ${paidCount === 1 ? 'person has' : 'people have'} already paid, so the amount and the people in the split can no longer be changed. You can still edit the description.`,
       });
     }
 
@@ -245,9 +255,10 @@ router.put('/:id', async (req, res, next) => {
     }
 
     await client.query(
-      'UPDATE expenses SET title = $1, description = $2, total_amount = $3 WHERE id = $4',
-      [title, description || null, paiseToRupees(totalPaise), expenseId]
+      'UPDATE expenses SET description = $1, total_amount = $2 WHERE id = $3',
+      [description || null, paiseToRupees(totalPaise), expenseId]
     );
+    const label = expenseLabel(expense.title, description, expense.group_name);
 
     // Split again. Only reached when nobody has paid, so every share here is still pending.
     const notifications = [];
@@ -286,8 +297,8 @@ router.put('/:id', async (req, res, next) => {
             user_id: userId,
             type: 'payment_request',
             message: old
-              ? `${req.user.full_name} updated ${title}: your share is now ${rupees(newShare)}`
-              : `${req.user.full_name} requested ${rupees(newShare)} for ${title}`,
+              ? `${req.user.full_name} updated ${label}: your share is now ${rupees(newShare)}`
+              : `${req.user.full_name} requested ${rupees(newShare)} for ${label}`,
             group_id: expense.group_id,
             expense_id: expenseId,
             actor_id: req.user.id,
@@ -377,7 +388,8 @@ router.get('/group/:groupId', async (req, res, next) => {
     }
 
     const result = await pool.query(
-      `SELECT e.id, e.title, e.total_amount, e.created_at,
+      `SELECT e.id, COALESCE(e.title, e.description, 'Expense in ' || g.name) AS title,
+              e.total_amount, e.created_at,
               e.created_by, u.full_name AS created_by_name,
               COUNT(ep.id)::int                                        AS participant_count,
               COUNT(*) FILTER (WHERE ep.status = 'paid')::int          AS paid_count,
@@ -385,9 +397,10 @@ router.get('/group/:groupId', async (req, res, next) => {
               MAX(ep.status)       FILTER (WHERE ep.user_id = $2)      AS my_status
          FROM expenses e
          JOIN users u                  ON u.id = e.created_by
+         JOIN expense_groups g         ON g.id = e.group_id
          JOIN expense_participants ep  ON ep.expense_id = e.id
         WHERE e.group_id = $1
-        GROUP BY e.id, u.full_name
+        GROUP BY e.id, u.full_name, g.name
         ORDER BY e.created_at DESC, e.id DESC`,
       [groupId, req.user.id]
     );
@@ -406,7 +419,8 @@ router.get('/:id', async (req, res, next) => {
 
   try {
     const expenseResult = await pool.query(
-      `SELECT e.id, e.group_id, e.title, e.description, e.total_amount,
+      `SELECT e.id, e.group_id, COALESCE(e.title, e.description, 'Expense in ' || g.name) AS title,
+              e.description, e.total_amount,
               e.created_at, e.created_by,
               u.full_name AS created_by_name,
               g.name AS group_name

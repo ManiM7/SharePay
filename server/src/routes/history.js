@@ -12,7 +12,7 @@ router.get('/', async (req, res, next) => {
   try {
     const result = await pool.query(
       `SELECT ep.id, ep.share_amount, ep.status, ep.paid_at,
-              e.id AS expense_id, e.title, e.total_amount, e.created_at,
+              e.id AS expense_id, COALESCE(e.title, e.description, 'Expense in ' || g.name) AS title, e.total_amount, e.created_at,
               e.created_by, creator.full_name AS created_by_name,
               (e.created_by = ep.user_id) AS is_creator,
               g.id AS group_id, g.name AS group_name,

@@ -64,7 +64,7 @@ router.get('/', async (req, res, next) => {
 
         // 7. Shared expenses I am part of: pending ones first, then the newest
         pool.query(
-          `SELECT e.id AS expense_id, e.title, e.created_at, e.total_amount,
+          `SELECT e.id AS expense_id, COALESCE(e.title, e.description, 'Expense in ' || g.name) AS title, e.created_at, e.total_amount,
                   g.name AS group_name, e.created_by, u.full_name AS created_by_name,
                   ep.share_amount, ep.status
              FROM expense_participants ep
@@ -79,7 +79,7 @@ router.get('/', async (req, res, next) => {
 
         // 8. Expenses I created (open ones first), with paid vs pending money and who is in the split
         pool.query(
-          `SELECT e.id AS expense_id, e.title, g.name AS group_name, e.total_amount,
+          `SELECT e.id AS expense_id, COALESCE(e.title, e.description, 'Expense in ' || g.name) AS title, g.name AS group_name, e.total_amount,
                   COUNT(ep.id)::int                                                     AS participant_count,
                   COUNT(*) FILTER (WHERE ep.status = 'paid')::int                       AS paid_count,
                   COALESCE(SUM(ep.share_amount) FILTER (WHERE ep.status = 'paid'), 0)    AS paid_amount,
@@ -101,7 +101,7 @@ router.get('/', async (req, res, next) => {
         pool.query(
           `SELECT * FROM (
              SELECT 'expense' AS type, e.id AS expense_id, NULL::int AS payment_id,
-                    e.title, e.total_amount AS amount, g.name AS group_name,
+                    COALESCE(e.title, e.description, 'Expense in ' || g.name) AS title, e.total_amount AS amount, g.name AS group_name,
                     creator.id AS actor_id, creator.full_name AS actor_name,
                     NULL::int AS other_id, NULL::text AS other_name,
                     e.created_at AS happened_at
@@ -113,7 +113,7 @@ router.get('/', async (req, res, next) => {
                              WHERE ep.expense_id = e.id AND ep.user_id = $1)
              UNION ALL
              SELECT 'payment', p.expense_id, p.id,
-                    e.title, p.amount, g.name,
+                    COALESCE(e.title, e.description, 'Expense in ' || g.name), p.amount, g.name,
                     payer.id, payer.full_name,
                     payee.id, payee.full_name,
                     p.paid_at

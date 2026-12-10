@@ -104,7 +104,7 @@ export default function ExpenseDetail() {
               <p id="confirm-delete-title">
                 <strong>This expense can't be deleted.</strong>{' '}
                 {paid.length} {paid.length === 1 ? 'person has' : 'people have'} already paid, and
-                completed payments are never removed. You can still edit the title and description.
+                completed payments are never removed. You can still edit the description.
               </p>
               <div className="confirm-actions">
                 <button type="button" className="btn btn-ghost btn-small" onClick={() => setConfirmingDelete(false)}>

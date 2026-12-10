@@ -1,12 +1,11 @@
-// Form to add a shared expense to a group, with a live equal-split preview.
+// Form to add a shared expense to a group: total amount, optional description, and who is in the split.
 // The same form edits an existing expense (route /expenses/:id/edit, prop `editing`).
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../api.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import Avatar from '../components/Avatar.jsx';
-import { formatRupees } from '../utils/format.js';
-import { splitEqually, toPaise } from '../utils/split.js';
+import { toPaise } from '../utils/split.js';
 
 const MAX_PAISE = 1000000 * 100; // ₹10,00,000
 
@@ -20,7 +19,6 @@ export default function NewExpense({ editing = false }) {
   const [members, setMembers] = useState([]);
   const [loadError, setLoadError] = useState('');
 
-  const [title, setTitle] = useState('');
   const [amount, setAmount] = useState('');
   const [description, setDescription] = useState('');
   const [participantIds, setParticipantIds] = useState([]);
@@ -52,7 +50,6 @@ export default function NewExpense({ editing = false }) {
         if (expense.created_by !== user.id) {
           throw new Error('Only the person who created this expense can edit it.');
         }
-        setTitle(expense.title);
         setAmount(String(Number(expense.total_amount)));
         setDescription(expense.description || '');
         setParticipantIds(participants.map((p) => p.id));
@@ -71,12 +68,9 @@ export default function NewExpense({ editing = false }) {
       .catch((err) => setLoadError(err.message));
   }, [editing, id, user.id]);
 
-  // ----- live split preview -----
   const totalPaise = toPaise(amount);
   const count = participantIds.length;
-  const shares = totalPaise ? splitEqually(totalPaise, count) : [];
   const amountProblem = getAmountProblem(amount, totalPaise);
-  const isUneven = shares.length > 1 && shares[0] !== shares[shares.length - 1];
 
   function toggleParticipant(id) {
     setParticipantIds((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]));
@@ -86,7 +80,6 @@ export default function NewExpense({ editing = false }) {
     event.preventDefault();
     setError('');
 
-    if (title.trim().length < 2) return setError('Title must be at least 2 characters.');
     if (amountProblem) return setError(amountProblem);
     if (count < 2) return setError('Select at least 2 people to split with.');
     if (totalPaise < count) return setError('Amount is too small to split between these people.');
@@ -96,7 +89,7 @@ export default function NewExpense({ editing = false }) {
       try {
         const data = await api(`/expenses/${id}`, {
           method: 'PUT',
-          body: { title, description, total_amount: amount.trim(), participant_ids: participantIds },
+          body: { description, total_amount: amount.trim(), participant_ids: participantIds },
         });
         navigate(`/expenses/${id}`, { state: { updatedMessage: data.message } });
       } catch (err) {
@@ -110,7 +103,6 @@ export default function NewExpense({ editing = false }) {
         method: 'POST',
         body: {
           group_id: Number(groupId),
-          title,
           description,
           total_amount: amount.trim(),
           participant_ids: participantIds,
@@ -138,7 +130,7 @@ export default function NewExpense({ editing = false }) {
   return (
     <section>
       {editing ? (
-        <Link to={`/expenses/${id}`} className="back-link">‹ {title || 'Expense'}</Link>
+        <Link to={`/expenses/${id}`} className="back-link">‹ Expense</Link>
       ) : (
         <Link to={`/groups/${groupId}`} className="back-link">‹ {group.name}</Link>
       )}
@@ -147,26 +139,29 @@ export default function NewExpense({ editing = false }) {
       {locked && (
         <p className="form-note banner" role="status">
           {paidCount} {paidCount === 1 ? 'person has' : 'people have'} already paid, so the amount and
-          the people in the split can't be changed. You can still edit the title and description.
+          the people in the split can't be changed. You can still edit the description.
         </p>
       )}
 
       <form className="expense-form" onSubmit={handleSubmit} noValidate>
         <div className="panel form">
-          <label htmlFor="title">What was it for?</label>
-          <input id="title" className="input" maxLength={80} placeholder="e.g. Dinner at the beach"
-            value={title} onChange={(e) => setTitle(e.target.value)} />
-
-          <label htmlFor="amount">Total amount (₹)</label>
-          <input id="amount" className="input input-amount" inputMode="decimal" placeholder="0"
-            value={amount} onChange={(e) => setAmount(e.target.value)} disabled={locked}
-            aria-invalid={Boolean(amount && amountProblem)} aria-describedby="amount-hint" />
-          <p id="amount-hint" className={`field-hint${amount && amountProblem ? ' is-error' : ''}`}>
-            {amount && amountProblem ? amountProblem : 'Up to 2 decimals, maximum ₹10,00,000.'}
-          </p>
+          {/* Total amount: the main input, shown large with a ₹ sign */}
+          <div className={`amount-box${locked ? ' is-locked' : ''}${amount && amountProblem ? ' is-error' : ''}`}>
+            <label htmlFor="amount">Total amount</label>
+            <div className="amount-field">
+              <span className="amount-currency" aria-hidden="true">₹</span>
+              <input id="amount" className="input-amount" inputMode="decimal" placeholder="0"
+                autoComplete="off" value={amount} onChange={(e) => setAmount(e.target.value)} disabled={locked}
+                aria-invalid={Boolean(amount && amountProblem)} aria-describedby="amount-hint" />
+            </div>
+            <p id="amount-hint" className={`field-hint${amount && amountProblem ? ' is-error' : ''}`}>
+              {amount && amountProblem ? amountProblem : 'Up to 2 decimals, maximum ₹10,00,000.'}
+            </p>
+          </div>
 
           <label htmlFor="description">Description <span className="muted">(optional)</span></label>
           <textarea id="description" className="input" rows={2} maxLength={255}
+            placeholder="e.g. Dinner at the beach"
             value={description} onChange={(e) => setDescription(e.target.value)} />
 
           <fieldset className="participants" disabled={locked}>
@@ -196,42 +191,23 @@ export default function NewExpense({ editing = false }) {
                 </li>
               ))}
             </ul>
+            {count < 2 && <p className="small field-hint is-error">Select at least 2 people.</p>}
           </fieldset>
-        </div>
 
-        {/* Live split preview */}
-        <aside className="panel split-preview" aria-live="polite">
-          <h2 className="panel-title">Split</h2>
-          <dl className="split-figures">
-            <div><dt>Total</dt><dd>{totalPaise && !amountProblem ? formatRupees(totalPaise / 100) : '₹0'}</dd></div>
-            <div><dt>People</dt><dd>{count}</dd></div>
-          </dl>
-          <p className="split-each">
-            <span className="split-each-amount">
-              {shares.length && !amountProblem && count >= 2 ? formatRupees(shares[shares.length - 1] / 100) : '₹0'}
-            </span>
-            <span className="muted"> each</span>
-          </p>
-          {isUneven && !amountProblem && (
+          <div className="expense-form-footer">
             <p className="small muted">
-              The extra paise go to {participantIds.includes(user.id) ? 'you' : 'the first person'}, so the
-              shares add up to exactly {formatRupees(totalPaise / 100)}.
+              {editing
+                ? 'Changing the amount or the people splits the total again for everyone.'
+                : 'Everyone selected, including you if you are selected, gets a pending share to pay.'}
             </p>
-          )}
-          {count < 2 && <p className="small field-hint is-error">Select at least 2 people.</p>}
-          <p className="small muted split-note">
-            {editing
-              ? 'Changing the amount or the people splits the total again for everyone.'
-              : 'Everyone selected, including you if you are selected, gets a pending share to pay.'}
-          </p>
-
-          {error && <p className="form-error" role="alert">{error}</p>}
-          <button className="btn btn-primary btn-block" type="submit" disabled={saving}>
-            {editing
-              ? (saving ? 'Saving changes…' : 'Save changes')
-              : (saving ? 'Creating expense…' : 'Create and share expense')}
-          </button>
-        </aside>
+            {error && <p className="form-error" role="alert">{error}</p>}
+            <button className="btn btn-primary btn-block" type="submit" disabled={saving}>
+              {editing
+                ? (saving ? 'Saving changes…' : 'Save changes')
+                : (saving ? 'Creating expense…' : 'Create and share expense')}
+            </button>
+          </div>
+        </div>
       </form>
     </section>
   );
