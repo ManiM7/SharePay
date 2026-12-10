@@ -58,7 +58,7 @@ async function isGroupMember(groupId, userId) {
 
 // POST /api/expenses
 // { group_id, description (optional), total_amount, participant_ids: [..], split_method,
-//   split_values: { [userId]: amount } (manual only) }
+//   split_values: { [userId]: amount (manual) or weight (weighted) } }
 router.post('/', async (req, res, next) => {
   const groupId = Number(req.body.group_id);
   const description = (req.body.description || '').trim();

@@ -27,6 +27,8 @@ export default function NewExpense({ editing = false }) {
   const [splitMethod, setSplitMethod] = useState('equal');
   // Manual split: the ₹ amount typed for each person, { [userId]: '800' }
   const [manualAmounts, setManualAmounts] = useState({});
+  // Weighted split: each person's weight, { [userId]: '2' }. Anyone without one has weight 1.
+  const [weights, setWeights] = useState({});
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   // Editing only: how many people have already paid. If any have, the amount, the people
@@ -61,6 +63,9 @@ export default function NewExpense({ editing = false }) {
         if (expense.split_method === 'manual') {
           setManualAmounts(Object.fromEntries(participants.map((p) => [p.id, String(Number(p.share_amount))])));
         }
+        if (expense.split_method === 'weighted') {
+          setWeights(Object.fromEntries(participants.map((p) => [p.id, String(Number(p.split_value ?? 1))])));
+        }
         setParticipantIds(participants.map((p) => p.id));
         setPaidCount(participants.filter((p) => p.status === 'paid').length);
 
@@ -85,7 +90,11 @@ export default function NewExpense({ editing = false }) {
   // Creator first, so any leftover paise go to the creator (when they are in the split).
   const ordered = creatorFirst(participantIds, user.id);
   const isManual = splitMethod === 'manual';
-  const values = isManual ? manualAmounts : {};
+  const isWeighted = splitMethod === 'weighted';
+  const weightOf = (pid) => weights[pid] ?? '1';
+  const values = isManual
+    ? manualAmounts
+    : isWeighted ? Object.fromEntries(ordered.map((pid) => [pid, weightOf(pid)])) : {};
   const split = !amountProblem && count >= 2 ? calculateShares(splitMethod, totalPaise, ordered, values) : null;
   const shares = split?.shares || null;
   const shareList = shares ? ordered.map((pid) => shares[pid]) : [];
@@ -114,7 +123,8 @@ export default function NewExpense({ editing = false }) {
 
   // Only the selected people's values are sent.
   function splitValuesToSend() {
-    return isManual ? Object.fromEntries(ordered.map((pid) => [pid, String(manualAmounts[pid] ?? '').trim()])) : undefined;
+    if (!isManual && !isWeighted) return undefined;
+    return Object.fromEntries(ordered.map((pid) => [pid, String(values[pid] ?? '').trim()]));
   }
 
   async function handleSubmit(event) {
@@ -240,7 +250,7 @@ export default function NewExpense({ editing = false }) {
                 Clear
               </button>
             </div>
-            <ul className={`participant-list${isManual ? ' has-inputs' : ''}`}>
+            <ul className={`participant-list${isManual || isWeighted ? ' has-inputs' : ''}`}>
               {members.map((m) => {
                 const selected = participantIds.includes(m.id);
                 return (
@@ -262,8 +272,19 @@ export default function NewExpense({ editing = false }) {
                           onChange={(e) => setManualAmounts((v) => ({ ...v, [m.id]: e.target.value }))} />
                       </span>
                     )}
-                    {selected && !isManual && shares && shares[m.id] !== undefined && (
-                      <span className="participant-share">{formatRupees(shares[m.id] / 100)}</span>
+                    {selected && isWeighted && (
+                      <span className="share-input weight-input">
+                        <span aria-hidden="true">×</span>
+                        <input inputMode="decimal" placeholder="1" autoComplete="off"
+                          aria-label={`Weight for ${m.full_name}`}
+                          value={weightOf(m.id)}
+                          onChange={(e) => setWeights((w) => ({ ...w, [m.id]: e.target.value }))} />
+                      </span>
+                    )}
+                    {selected && !isManual && (
+                      <span className="participant-share">
+                        {shares && shares[m.id] !== undefined ? formatRupees(shares[m.id] / 100) : '–'}
+                      </span>
                     )}
                   </li>
                 );
@@ -280,6 +301,16 @@ export default function NewExpense({ editing = false }) {
                   {leftPaise > 0 && `${formatRupees(leftPaise / 100)} left to assign`}
                   {leftPaise < 0 && `${formatRupees(-leftPaise / 100)} over the total`}
                 </strong>
+              </p>
+            )}
+            {isWeighted && shares && (
+              <p className="split-summary-line" aria-live="polite">
+                Total weight {split.totalWeight} · one weight {split.perWeightExact ? '=' : '≈'}{' '}
+                <strong>{formatRupees(split.perWeight / 100)}</strong>
+                {!split.perWeightExact && (
+                  <span className="muted"> · leftover paise go to the largest remainders, so the shares add up
+                    to exactly {formatRupees(totalPaise / 100)}</span>
+                )}
               </p>
             )}
             {splitMethod === 'equal' && shares && (

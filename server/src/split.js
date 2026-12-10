@@ -27,6 +27,23 @@ function splitEqually(totalPaise, count) {
   return Array.from({ length: count }, (_, i) => (i < remainder ? base + 1 : base));
 }
 
+const MAX_WEIGHT = 1000;
+
+// Splits a total (in paise) in proportion to whole-number units (weights or percentages
+// in hundredths). Each person first gets the rounded-down part; the paise left over go
+// one each to the people with the largest remainders (ties: earlier in the list, i.e. the
+// creator first). Same input always gives the same result, and the shares add up exactly.
+// Example: 200000 paise with units [200, 100, 100, 100] -> [80000, 40000, 40000, 40000]
+function splitByUnits(totalPaise, units) {
+  const unitTotal = units.reduce((sum, u) => sum + u, 0);
+  const shares = units.map((u) => Math.floor((totalPaise * u) / unitTotal));
+  const remainders = units.map((u, i) => ({ i, rest: (totalPaise * u) % unitTotal }));
+  let left = totalPaise - shares.reduce((sum, p) => sum + p, 0);
+  remainders.sort((a, b) => b.rest - a.rest || a.i - b.i);
+  for (let k = 0; left > 0; k++, left--) shares[remainders[k].i] += 1;
+  return shares;
+}
+
 // Rupees text for messages: 150000 paise -> "₹1,500", 33333 -> "₹333.33"
 function formatPaise(paise) {
   const sign = paise < 0 ? '-' : '';
@@ -40,7 +57,7 @@ function formatPaise(paise) {
 //   method      - one of SPLIT_METHODS
 //   totalPaise  - the expense total in paise
 //   orderedIds  - user ids in the split, creator first
-//   values      - { [userId]: text } entered per person (manual: amount in ₹)
+//   values      - { [userId]: text } entered per person (manual: amount in ₹, weighted: weight)
 // Returns { shares: [paise, ...], splitValues: [number|null, ...] } in the order of
 // orderedIds, or { error: 'message' }.
 function calculateShares(method, totalPaise, orderedIds, values) {
@@ -73,7 +90,25 @@ function calculateShares(method, totalPaise, orderedIds, values) {
     return { shares, splitValues: orderedIds.map(() => null) };
   }
 
+  if (method === 'weighted') {
+    if (!values || typeof values !== 'object') return { error: 'Enter a weight for each person.' };
+    const units = [];
+    for (const id of orderedIds) {
+      if (String(values[id] ?? '').trim() === '') return { error: 'Enter a weight for each person.' };
+      const hundredths = toPaise(values[id]); // same format as money: up to 2 decimals
+      if (hundredths === null) return { error: 'Enter each weight as a number with up to 2 decimals, e.g. 1, 2 or 1.5.' };
+      if (hundredths <= 0) return { error: 'Each weight must be more than 0. Untick anyone who pays nothing.' };
+      if (hundredths > MAX_WEIGHT * 100) return { error: `A weight can be at most ${MAX_WEIGHT}.` };
+      units.push(hundredths);
+    }
+    const shares = splitByUnits(totalPaise, units);
+    if (shares.some((p) => p <= 0)) {
+      return { error: 'The amount is too small for these weights: someone would pay ₹0.' };
+    }
+    return { shares, splitValues: units.map((u) => u / 100) };
+  }
+
   return { error: 'This split method is not available yet.' };
 }
 
-module.exports = { SPLIT_METHODS, toPaise, paiseToRupees, splitEqually, calculateShares };
+module.exports = { SPLIT_METHODS, toPaise, paiseToRupees, splitEqually, splitByUnits, calculateShares };

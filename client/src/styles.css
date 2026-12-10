@@ -724,6 +724,9 @@ button:disabled { cursor: not-allowed; opacity: 0.6; }
   font-variant-numeric: tabular-nums;
 }
 
+.weight-input { width: 78px; }
+.participant-list.has-inputs .participant-share { min-width: 72px; text-align: right; }
+
 /* Manual split: assigned vs total */
 .split-tally {
   display: flex;
