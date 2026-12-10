@@ -19,9 +19,9 @@ export function splitEqually(totalPaise, count) {
 
 const MAX_WEIGHT = 1000;
 
-// Splits paise in proportion to whole-number units (weights in hundredths).
+// Splits paise in proportion to whole-number units (weights or percentages in hundredths).
 // Leftover paise go to the largest remainders, ties to the earlier person (creator first).
-export function splitByUnits(totalPaise, units) {
+function splitByUnits(totalPaise, units) {
   const unitTotal = units.reduce((sum, u) => sum + u, 0);
   const shares = units.map((u) => Math.floor((totalPaise * u) / unitTotal));
   const remainders = units.map((u, i) => ({ i, rest: (totalPaise * u) % unitTotal }));
@@ -31,12 +31,12 @@ export function splitByUnits(totalPaise, units) {
   return shares;
 }
 
-// The four ways to split an expense. `ready` marks the ones that can be used now.
+// The four ways to split an expense.
 export const SPLIT_METHODS = [
-  { value: 'equal', label: 'Equal', hint: 'Everyone pays the same', ready: true },
-  { value: 'manual', label: 'Manual', hint: 'Enter each amount', ready: true },
-  { value: 'weighted', label: 'Weighted', hint: 'Shares by weight', ready: true },
-  { value: 'percentage', label: 'Percentage', hint: 'Shares by %', ready: true },
+  { value: 'equal', label: 'Equal', hint: 'Everyone pays the same' },
+  { value: 'manual', label: 'Manual', hint: 'Enter each amount' },
+  { value: 'weighted', label: 'Weighted', hint: 'Shares by weight' },
+  { value: 'percentage', label: 'Percentage', hint: 'Shares by %' },
 ];
 
 // Creator first (if selected), the same order the server uses,

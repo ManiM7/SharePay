@@ -9,7 +9,6 @@ import { formatDateTime, timeAgo } from '../utils/format.js';
 const TYPE_STYLE = {
   group_added: { label: 'Added to group', symbol: <GroupIcon /> },
   group_removed: { label: 'Removed from group', symbol: <GroupIcon /> },
-  expense_created: { label: 'New expense', symbol: '+' },
   payment_request: { label: 'Payment request', symbol: '₹' },
   payment_received: { label: 'Payment received', symbol: '✓' },
 };
@@ -108,7 +107,7 @@ export default function Notifications() {
       {visible.length > 0 && (
         <ul className="panel notif-list">
           {visible.map((n) => {
-            const style = TYPE_STYLE[n.type];
+            const style = TYPE_STYLE[n.type] || { label: 'Notification', symbol: '•' };
             return (
               <li key={n.id}>
                 <Link

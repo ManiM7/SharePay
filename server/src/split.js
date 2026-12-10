@@ -139,4 +139,4 @@ function calculateShares(method, totalPaise, orderedIds, values) {
   return { error: 'This split method is not available yet.' };
 }
 
-module.exports = { SPLIT_METHODS, toPaise, paiseToRupees, splitEqually, splitByUnits, calculateShares };
+module.exports = { SPLIT_METHODS, toPaise, paiseToRupees, calculateShares };

@@ -246,11 +246,11 @@ export default function NewExpense({ editing = false }) {
             <div className="split-method-options" role="radiogroup">
               {SPLIT_METHODS.map((m) => (
                 <label key={m.value}
-                  className={`split-method${splitMethod === m.value ? ' is-selected' : ''}${m.ready ? '' : ' is-disabled'}`}>
+                  className={`split-method${splitMethod === m.value ? ' is-selected' : ''}`}>
                   <input type="radio" name="split_method" value={m.value} checked={splitMethod === m.value}
-                    disabled={!m.ready} onChange={() => chooseMethod(m.value)} />
+                    onChange={() => chooseMethod(m.value)} />
                   <span className="split-method-label">{m.label}</span>
-                  <span className="split-method-hint">{m.ready ? m.hint : 'Coming soon'}</span>
+                  <span className="split-method-hint">{m.hint}</span>
                 </label>
               ))}
             </div>
