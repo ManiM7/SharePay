@@ -1,5 +1,6 @@
 // One group's details: info, members, expenses, and adding/removing members.
-// Any member can add people and leave; only the group's creator can remove other members.
+// Any member can add people; members other than the creator can leave. Only the group's
+// creator can remove other members and delete the group (once every share in it is paid).
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../api.js';
@@ -21,6 +22,10 @@ export default function GroupDetail() {
   const [removingId, setRemovingId] = useState(null);
   const [removeBusy, setRemoveBusy] = useState(false);
   const [removeMessage, setRemoveMessage] = useState({ type: '', text: '' });
+  // Deleting the group (creator only)
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
 
   const loadGroup = useCallback(() => {
     return api(`/groups/${id}`)
@@ -44,6 +49,20 @@ export default function GroupDetail() {
     );
   }
   if (!group) return <p className="muted">Loading group…</p>;
+
+  const isGroupCreator = group.created_by === user.id;
+
+  async function handleDeleteGroup() {
+    setDeleting(true);
+    setDeleteError('');
+    try {
+      const data = await api(`/groups/${group.id}`, { method: 'DELETE' });
+      navigate('/groups', { replace: true, state: { deletedMessage: data.message } });
+    } catch (err) {
+      setDeleteError(err.message);
+      setDeleting(false);
+    }
+  }
 
   async function handleRemove(member) {
     setRemoveBusy(true);
@@ -73,15 +92,45 @@ export default function GroupDetail() {
       )}
 
       <header className="group-header">
-        <h1 className="page-title">{group.name}</h1>
+        <div className="expense-title-row">
+          <h1 className="page-title">{group.name}</h1>
+          {isGroupCreator && (
+            <button type="button" className="btn btn-ghost btn-small btn-danger-text"
+              onClick={() => { setConfirmingDelete(true); setDeleteError(''); }}>
+              Delete group
+            </button>
+          )}
+        </div>
         <p className="muted">
-          Created by {group.created_by_name} on {formatDate(group.created_at)}
+          Created by {isGroupCreator ? 'you' : group.created_by_name} on {formatDate(group.created_at)}
         </p>
       </header>
 
+      {/* Delete confirmation (group creator only). The server refuses while any share is unpaid. */}
+      {confirmingDelete && (
+        <div className="panel confirm-box" role="alertdialog" aria-labelledby="confirm-group-delete">
+          <p id="confirm-group-delete">
+            <strong>Delete "{group.name}"?</strong>{' '}
+            The group disappears for every member and no new expenses can be added. Past expenses,
+            payments and receipts stay in everyone's history. A group can only be deleted once every
+            share in it has been paid.
+          </p>
+          {deleteError && <p className="form-error" role="alert">{deleteError}</p>}
+          <div className="confirm-actions">
+            <button type="button" className="btn btn-danger btn-small" onClick={handleDeleteGroup} disabled={deleting}>
+              {deleting ? 'Deleting…' : 'Delete group'}
+            </button>
+            <button type="button" className="btn btn-ghost btn-small" onClick={() => setConfirmingDelete(false)}
+              disabled={deleting}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
+
       <GroupExpenses groupId={group.id} />
 
-      {/* Any member can add people and leave; only the group's creator can remove others */}
+      {/* Any member can add people; others can leave; only the group's creator can remove members */}
       <div className="detail-grid">
         <div className="panel">
           <h2 className="panel-title">Members <span className="muted">({members.length})</span></h2>
@@ -89,8 +138,9 @@ export default function GroupDetail() {
             {members.map((m) => {
               const isMe = m.id === user.id;
               const confirming = removingId === m.id;
-              // You can always leave yourself; removing someone else needs the group's creator.
-              const canRemove = isMe || group.created_by === user.id;
+              // Members can leave (except the creator, who deletes the group instead);
+              // removing someone else needs the group's creator.
+              const canRemove = isMe ? !isGroupCreator : isGroupCreator;
               return (
                 <li key={m.id} className="member-row">
                   <Avatar name={m.full_name} size={42} />

@@ -14,7 +14,8 @@ CREATE TABLE expense_groups (
   id          SERIAL PRIMARY KEY,
   name        VARCHAR(60) NOT NULL,
   created_by  INTEGER     NOT NULL REFERENCES users(id),
-  created_at  TIMESTAMP   NOT NULL DEFAULT NOW()
+  created_at  TIMESTAMP   NOT NULL DEFAULT NOW(),
+  deleted_at  TIMESTAMP                    -- set when the creator deletes the group (history is kept)
 );
 
 CREATE TABLE group_members (

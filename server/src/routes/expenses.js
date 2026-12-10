@@ -62,12 +62,23 @@ async function isInSplit(db, expenseId, userId) {
   return result.rows.length > 0;
 }
 
+// true when the user is a member of the group and the group has not been deleted
 async function isGroupMember(groupId, userId) {
   const result = await pool.query(
-    'SELECT 1 FROM group_members WHERE group_id = $1 AND user_id = $2',
+    `SELECT 1 FROM group_members m JOIN expense_groups g ON g.id = m.group_id
+      WHERE m.group_id = $1 AND m.user_id = $2 AND g.deleted_at IS NULL`,
     [groupId, userId]
   );
   return result.rows.length > 0;
+}
+
+// Answer for a user who can't use a group: 404 when the group was deleted (or never
+// existed), otherwise 403 because they are not a member.
+async function denyGroup(res, groupId) {
+  const result = await pool.query('SELECT 1 FROM expense_groups WHERE id = $1 AND deleted_at IS NULL', [groupId]);
+  return result.rows.length === 0
+    ? res.status(404).json({ message: 'This group was deleted or does not exist.' })
+    : res.status(403).json({ message: 'You are not a member of this group.' });
 }
 
 // ---------- routes ----------
@@ -101,7 +112,7 @@ router.post('/', async (req, res, next) => {
 
   try {
     if (!(await isGroupMember(groupId, req.user.id))) {
-      return res.status(403).json({ message: 'You are not a member of this group.' });
+      return denyGroup(res, groupId);
     }
 
     const memberCheck = await pool.query(
@@ -118,6 +129,16 @@ router.post('/', async (req, res, next) => {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
+
+    // FOR SHARE: the group cannot be deleted while this expense is being added.
+    const liveGroup = await client.query(
+      'SELECT 1 FROM expense_groups WHERE id = $1 AND deleted_at IS NULL FOR SHARE',
+      [groupId]
+    );
+    if (liveGroup.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ message: 'Group not found.' });
+    }
 
     const expenseResult = await client.query(
       `INSERT INTO expenses (group_id, description, total_amount, created_by, split_method)
@@ -198,7 +219,7 @@ router.put('/:id', async (req, res, next) => {
     // Lock the expense and all its shares, so a payment cannot happen halfway through the edit.
     const expenseResult = await client.query(
       `SELECT e.id, e.group_id, e.title, e.total_amount, e.created_by, e.split_method,
-              g.name AS group_name
+              g.name AS group_name, g.deleted_at AS group_deleted_at
          FROM expenses e JOIN expense_groups g ON g.id = e.group_id
         WHERE e.id = $1
           FOR UPDATE OF e`,
@@ -215,6 +236,10 @@ router.put('/:id', async (req, res, next) => {
       return inSplit
         ? res.status(403).json({ message: 'Only the person who created this expense can edit it.' })
         : res.status(404).json({ message: 'Expense not found.' });
+    }
+    if (expense.group_deleted_at) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ message: 'This group was deleted, so its expenses can no longer be changed.' });
     }
 
     const currentResult = await client.query(
@@ -407,7 +432,7 @@ router.get('/group/:groupId', async (req, res, next) => {
 
   try {
     if (!(await isGroupMember(groupId, req.user.id))) {
-      return res.status(403).json({ message: 'You are not a member of this group.' });
+      return denyGroup(res, groupId);
     }
 
     const result = await pool.query(
@@ -449,7 +474,7 @@ router.get('/:id', async (req, res, next) => {
               e.description, e.total_amount, e.split_method,
               e.created_at, e.created_by,
               u.full_name AS created_by_name,
-              g.name AS group_name
+              g.name AS group_name, (g.deleted_at IS NOT NULL) AS group_deleted
          FROM expenses e
          JOIN users u          ON u.id = e.created_by
          JOIN expense_groups g ON g.id = e.group_id

@@ -60,7 +60,11 @@ router.get('/', async (req, res, next) => {
         ),
 
         // 6. Groups I belong to
-        pool.query('SELECT COUNT(*)::int AS count FROM group_members WHERE user_id = $1', [userId]),
+        pool.query(
+          `SELECT COUNT(*)::int AS count FROM group_members m JOIN expense_groups g ON g.id = m.group_id
+            WHERE m.user_id = $1 AND g.deleted_at IS NULL`,
+          [userId]
+        ),
 
         // 7. Shared expenses I am part of: pending ones first, then the newest
         pool.query(

@@ -67,7 +67,17 @@ export default function ExpenseDetail() {
 
   return (
     <section>
-      <Link to={`/groups/${expense.group_id}`} className="back-link">‹ {expense.group_name}</Link>
+      {expense.group_deleted ? (
+        <Link to="/history" className="back-link">‹ History</Link>
+      ) : (
+        <Link to={`/groups/${expense.group_id}`} className="back-link">‹ {expense.group_name}</Link>
+      )}
+
+      {expense.group_deleted && (
+        <p className="form-note banner" role="status">
+          The group "{expense.group_name}" was deleted. This expense is kept for your records and can't be changed.
+        </p>
+      )}
 
       {location.state?.justCreated && (
         <p className="form-success banner" role="status">
@@ -81,7 +91,7 @@ export default function ExpenseDetail() {
       <header className="expense-header">
         <div className="expense-title-row">
           <h1 className="page-title">{expense.title}</h1>
-          {isCreator && (
+          {isCreator && !expense.group_deleted && (
             <div className="expense-actions">
               <Link to={`/expenses/${expense.id}/edit`} className="btn btn-ghost btn-small">Edit</Link>
               <button type="button" className="btn btn-ghost btn-small btn-danger-text"
