@@ -671,10 +671,20 @@ button:disabled { cursor: not-allowed; opacity: 0.6; }
   border: 1.5px solid var(--line);
   border-radius: var(--radius-sm);
   font-weight: 500;
+}
+.form .participant-toggle {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  font-weight: 500;
   cursor: pointer;
 }
-.participant-option input { width: 18px; height: 18px; accent-color: var(--leaf); flex-shrink: 0; }
+.participant-option input[type='checkbox'] { width: 18px; height: 18px; accent-color: var(--leaf); flex-shrink: 0; }
 .form .participant-option.is-selected { border-color: var(--leaf); background: var(--leaf-soft); }
+.participant-list.has-inputs { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
 .participant-name { min-width: 0; overflow-wrap: anywhere; }
 .participant-share {
   margin-left: auto;
@@ -684,6 +694,51 @@ button:disabled { cursor: not-allowed; opacity: 0.6; }
   white-space: nowrap;
 }
 .split-summary-line { margin: 12px 0 0; font-size: 0.92rem; }
+
+/* Per-person ₹ input (manual split) */
+.share-input {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  width: 116px;
+  padding: 0 8px;
+  border: 1.5px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  color: var(--muted);
+  font-weight: 600;
+}
+.share-input:focus-within { border-color: var(--leaf); box-shadow: 0 0 0 3px var(--leaf-soft); }
+.share-input input {
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 700;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Manual split: assigned vs total */
+.split-tally {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin: 12px 0 0;
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  font-size: 0.92rem;
+  font-variant-numeric: tabular-nums;
+}
+.split-tally.is-left { background: var(--marigold-soft); }
+.split-tally.is-over { background: var(--danger-soft); color: var(--danger); }
+.split-tally.is-done { background: var(--leaf-soft); color: var(--leaf); }
 
 /* Split method picker: four cards, one selected */
 .split-methods { border: 0; padding: 0; margin: 0 0 20px; }

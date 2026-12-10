@@ -57,7 +57,8 @@ async function isGroupMember(groupId, userId) {
 // ---------- routes ----------
 
 // POST /api/expenses
-// { group_id, description (optional), total_amount, participant_ids: [..], split_method }
+// { group_id, description (optional), total_amount, participant_ids: [..], split_method,
+//   split_values: { [userId]: amount } (manual only) }
 router.post('/', async (req, res, next) => {
   const groupId = Number(req.body.group_id);
   const description = (req.body.description || '').trim();
@@ -76,11 +77,11 @@ router.post('/', async (req, res, next) => {
 
   // Creator first (if selected), so any leftover paisa from rounding goes to them.
   const ordered = creatorFirst(participantIds, req.user.id);
-  const split = calculateShares(splitMethod, totalPaise, ordered.length);
+  const split = calculateShares(splitMethod, totalPaise, ordered, req.body.split_values);
   if (split.error) {
     return res.status(400).json({ message: split.error });
   }
-  const { shares } = split;
+  const { shares, splitValues } = split;
 
   try {
     if (!(await isGroupMember(groupId, req.user.id))) {
@@ -122,9 +123,9 @@ router.post('/', async (req, res, next) => {
     // and completes their own share with the Pay button.
     for (let i = 0; i < ordered.length; i++) {
       await client.query(
-        `INSERT INTO expense_participants (expense_id, user_id, share_amount, status)
-         VALUES ($1, $2, $3, 'pending')`,
-        [expenseId, ordered[i], paiseToRupees(shares[i])]
+        `INSERT INTO expense_participants (expense_id, user_id, share_amount, split_value, status)
+         VALUES ($1, $2, $3, $4, 'pending')`,
+        [expenseId, ordered[i], paiseToRupees(shares[i]), splitValues[i]]
       );
     }
 
@@ -165,7 +166,7 @@ router.post('/', async (req, res, next) => {
 });
 
 // PUT /api/expenses/:id
-// { description (optional), total_amount, participant_ids: [..], split_method }
+// { description (optional), total_amount, participant_ids: [..], split_method, split_values }
 // Only the creator can edit. Shares are split again when the amount, the people or the
 // split method change. Once anyone has paid, those are locked (paid records are never
 // changed), but the description can still be edited.
@@ -187,11 +188,11 @@ router.put('/:id', async (req, res, next) => {
 
   // Only the creator can edit (checked below), so the creator is the logged-in user.
   const ordered = creatorFirst(participantIds, req.user.id);
-  const split = calculateShares(splitMethod, totalPaise, ordered.length);
+  const split = calculateShares(splitMethod, totalPaise, ordered, req.body.split_values);
   if (split.error) {
     return res.status(400).json({ message: split.error });
   }
-  const { shares } = split;
+  const { shares, splitValues } = split;
 
   const client = await pool.connect();
   try {
@@ -217,7 +218,7 @@ router.put('/:id', async (req, res, next) => {
     }
 
     const currentResult = await client.query(
-      'SELECT id, user_id, share_amount, status FROM expense_participants WHERE expense_id = $1 FOR UPDATE',
+      'SELECT id, user_id, share_amount, split_value, status FROM expense_participants WHERE expense_id = $1 FOR UPDATE',
       [expenseId]
     );
     const current = currentResult.rows;
@@ -228,13 +229,19 @@ router.put('/:id', async (req, res, next) => {
       currentIds.length !== participantIds.length ||
       participantIds.some((id) => !currentIds.includes(id));
     const methodChanged = expense.split_method !== splitMethod;
-    const resplit = amountChanged || peopleChanged || methodChanged;
+    // Same total, people and method, but someone's amount (or weight / %) is different.
+    const sharesChanged = ordered.some((userId, i) => {
+      const old = current.find((p) => p.user_id === userId);
+      const oldValue = old && old.split_value !== null ? Number(old.split_value) : null;
+      return !old || toPaise(old.share_amount) !== shares[i] || oldValue !== splitValues[i];
+    });
+    const resplit = amountChanged || peopleChanged || methodChanged || sharesChanged;
     const paidCount = current.filter((p) => p.status === 'paid').length;
 
     if (resplit && paidCount > 0) {
       await client.query('ROLLBACK');
       return res.status(409).json({
-        message: `${paidCount} ${paidCount === 1 ? 'person has' : 'people have'} already paid, so the amount, the people and the split method can no longer be changed. You can still edit the description.`,
+        message: `${paidCount} ${paidCount === 1 ? 'person has' : 'people have'} already paid, so the amount, the people and how it is split can no longer be changed. You can still edit the description.`,
       });
     }
 
@@ -272,14 +279,14 @@ router.put('/:id', async (req, res, next) => {
 
         if (old) {
           await client.query(
-            'UPDATE expense_participants SET share_amount = $1, split_value = NULL WHERE id = $2',
-            [newShare, old.id]
+            'UPDATE expense_participants SET share_amount = $1, split_value = $2 WHERE id = $3',
+            [newShare, splitValues[i], old.id]
           );
         } else {
           await client.query(
-            `INSERT INTO expense_participants (expense_id, user_id, share_amount, status)
-             VALUES ($1, $2, $3, 'pending')`,
-            [expenseId, userId, newShare]
+            `INSERT INTO expense_participants (expense_id, user_id, share_amount, split_value, status)
+             VALUES ($1, $2, $3, $4, 'pending')`,
+            [expenseId, userId, newShare, splitValues[i]]
           );
         }
 

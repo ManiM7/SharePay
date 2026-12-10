@@ -25,6 +25,8 @@ export default function NewExpense({ editing = false }) {
   const [description, setDescription] = useState('');
   const [participantIds, setParticipantIds] = useState([]);
   const [splitMethod, setSplitMethod] = useState('equal');
+  // Manual split: the ₹ amount typed for each person, { [userId]: '800' }
+  const [manualAmounts, setManualAmounts] = useState({});
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   // Editing only: how many people have already paid. If any have, the amount, the people
@@ -56,6 +58,9 @@ export default function NewExpense({ editing = false }) {
         setAmount(String(Number(expense.total_amount)));
         setDescription(expense.description || '');
         setSplitMethod(expense.split_method || 'equal');
+        if (expense.split_method === 'manual') {
+          setManualAmounts(Object.fromEntries(participants.map((p) => [p.id, String(Number(p.share_amount))])));
+        }
         setParticipantIds(participants.map((p) => p.id));
         setPaidCount(participants.filter((p) => p.status === 'paid').length);
 
@@ -79,13 +84,37 @@ export default function NewExpense({ editing = false }) {
   // Each selected person's share, worked out with the same rules the server uses.
   // Creator first, so any leftover paise go to the creator (when they are in the split).
   const ordered = creatorFirst(participantIds, user.id);
-  const split = !amountProblem && count >= 2 ? calculateShares(splitMethod, totalPaise, ordered) : null;
+  const isManual = splitMethod === 'manual';
+  const values = isManual ? manualAmounts : {};
+  const split = !amountProblem && count >= 2 ? calculateShares(splitMethod, totalPaise, ordered, values) : null;
   const shares = split?.shares || null;
   const shareList = shares ? ordered.map((pid) => shares[pid]) : [];
   const isUneven = shareList.length > 1 && Math.max(...shareList) !== Math.min(...shareList);
+  // Manual: how much of the total is still to be assigned (negative = assigned too much)
+  const leftPaise = isManual && split ? totalPaise - split.assigned : 0;
+  // The "must add up to the total" problem is shown by the tally line, not as a separate error.
+  const splitProblem = split?.error && !split.sumOff ? split.error : '';
+  const canSubmit = !split?.error;
 
   function toggleParticipant(id) {
     setParticipantIds((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]));
+  }
+
+  function chooseMethod(method) {
+    // Switching to manual with nothing typed yet: start from the equal split, so the
+    // creator only has to adjust the amounts that differ.
+    if (method === 'manual' && !ordered.some((pid) => String(manualAmounts[pid] ?? '').trim())) {
+      const equal = !amountProblem && count >= 2 ? calculateShares('equal', totalPaise, ordered).shares : null;
+      if (equal) {
+        setManualAmounts(Object.fromEntries(ordered.map((pid) => [pid, String(equal[pid] / 100)])));
+      }
+    }
+    setSplitMethod(method);
+  }
+
+  // Only the selected people's values are sent.
+  function splitValuesToSend() {
+    return isManual ? Object.fromEntries(ordered.map((pid) => [pid, String(manualAmounts[pid] ?? '').trim()])) : undefined;
   }
 
   async function handleSubmit(event) {
@@ -106,6 +135,7 @@ export default function NewExpense({ editing = false }) {
             total_amount: amount.trim(),
             participant_ids: participantIds,
             split_method: splitMethod,
+            split_values: splitValuesToSend(),
           },
         });
         navigate(`/expenses/${id}`, { state: { updatedMessage: data.message } });
@@ -124,6 +154,7 @@ export default function NewExpense({ editing = false }) {
           total_amount: amount.trim(),
           participant_ids: participantIds,
           split_method: splitMethod,
+          split_values: splitValuesToSend(),
         },
       });
       navigate(`/expenses/${data.id}`, { state: { justCreated: true } });
@@ -189,7 +220,7 @@ export default function NewExpense({ editing = false }) {
                 <label key={m.value}
                   className={`split-method${splitMethod === m.value ? ' is-selected' : ''}${m.ready ? '' : ' is-disabled'}`}>
                   <input type="radio" name="split_method" value={m.value} checked={splitMethod === m.value}
-                    disabled={!m.ready} onChange={() => setSplitMethod(m.value)} />
+                    disabled={!m.ready} onChange={() => chooseMethod(m.value)} />
                   <span className="split-method-label">{m.label}</span>
                   <span className="split-method-hint">{m.ready ? m.hint : 'Coming soon'}</span>
                 </label>
@@ -209,27 +240,49 @@ export default function NewExpense({ editing = false }) {
                 Clear
               </button>
             </div>
-            <ul className="participant-list">
-              {members.map((m) => (
-                <li key={m.id}>
-                  <label className={`participant-option${participantIds.includes(m.id) ? ' is-selected' : ''}`}>
-                    <input type="checkbox" checked={participantIds.includes(m.id)}
-                      onChange={() => toggleParticipant(m.id)} />
-                    <Avatar name={m.full_name} size={34} />
-                    <span className="participant-name">
-                      {m.full_name}
-                      {m.id === user.id && <span className="muted"> (you)</span>}
-                    </span>
-                    {shares && shares[m.id] !== undefined && (
+            <ul className={`participant-list${isManual ? ' has-inputs' : ''}`}>
+              {members.map((m) => {
+                const selected = participantIds.includes(m.id);
+                return (
+                  <li key={m.id} className={`participant-option${selected ? ' is-selected' : ''}`}>
+                    <label className="participant-toggle">
+                      <input type="checkbox" checked={selected} onChange={() => toggleParticipant(m.id)} />
+                      <Avatar name={m.full_name} size={34} />
+                      <span className="participant-name">
+                        {m.full_name}
+                        {m.id === user.id && <span className="muted"> (you)</span>}
+                      </span>
+                    </label>
+                    {selected && isManual && (
+                      <span className="share-input">
+                        <span aria-hidden="true">₹</span>
+                        <input inputMode="decimal" placeholder="0" autoComplete="off"
+                          aria-label={`Amount for ${m.full_name}`}
+                          value={manualAmounts[m.id] ?? ''}
+                          onChange={(e) => setManualAmounts((v) => ({ ...v, [m.id]: e.target.value }))} />
+                      </span>
+                    )}
+                    {selected && !isManual && shares && shares[m.id] !== undefined && (
                       <span className="participant-share">{formatRupees(shares[m.id] / 100)}</span>
                     )}
-                  </label>
-                </li>
-              ))}
+                  </li>
+                );
+              })}
             </ul>
             {count < 2 && <p className="small field-hint is-error">Select at least 2 people.</p>}
-            {split?.error && <p className="small field-hint is-error">{split.error}</p>}
-            {shares && (
+            {splitProblem && <p className="small field-hint is-error">{splitProblem}</p>}
+            {isManual && split && (
+              <p className={`split-tally ${leftPaise === 0 ? 'is-done' : leftPaise > 0 ? 'is-left' : 'is-over'}`}
+                aria-live="polite">
+                <span>Assigned {formatRupees(split.assigned / 100)} of {formatRupees(totalPaise / 100)}</span>
+                <strong>
+                  {leftPaise === 0 && 'Fully assigned'}
+                  {leftPaise > 0 && `${formatRupees(leftPaise / 100)} left to assign`}
+                  {leftPaise < 0 && `${formatRupees(-leftPaise / 100)} over the total`}
+                </strong>
+              </p>
+            )}
+            {splitMethod === 'equal' && shares && (
               <p className="split-summary-line" aria-live="polite">
                 {formatRupees(totalPaise / 100)} split equally between {count} people
                 {!isUneven && <> · <strong>{formatRupees(shareList[0] / 100)} each</strong></>}
@@ -246,11 +299,11 @@ export default function NewExpense({ editing = false }) {
           <div className="expense-form-footer">
             <p className="small muted">
               {editing
-                ? 'Changing the amount or the people splits the total again for everyone.'
+                ? 'Changing the amount, the people or the split recalculates everyone\'s share.'
                 : 'Everyone selected, including you if you are selected, gets a pending share to pay.'}
             </p>
             {error && <p className="form-error" role="alert">{error}</p>}
-            <button className="btn btn-primary btn-block" type="submit" disabled={saving}>
+            <button className="btn btn-primary btn-block" type="submit" disabled={saving || !canSubmit}>
               {editing
                 ? (saving ? 'Saving changes…' : 'Save changes')
                 : (saving ? 'Creating expense…' : 'Create and share expense')}
