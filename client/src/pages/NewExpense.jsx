@@ -260,6 +260,10 @@ export default function NewExpense({ editing = false }) {
             <legend>
               Split between <span className="muted">({count} of {members.length} selected)</span>
             </legend>
+            <p className="field-hint participants-hint">
+              Only the people you tick will see this expense and get a payment request. Everyone else
+              stays in the group but won't see it.
+            </p>
             <div className="participant-actions">
               <button type="button" className="link-btn" onClick={() => setParticipantIds(members.map((m) => m.id))}>
                 Select all
@@ -369,7 +373,7 @@ export default function NewExpense({ editing = false }) {
             <p className="small muted">
               {editing
                 ? 'Changing the amount, the people or the split recalculates everyone\'s share.'
-                : 'Everyone selected, including you if you are selected, gets a pending share to pay.'}
+                : 'Everyone selected, including you if you are selected, gets a pending share to pay. You can always see and manage expenses you create.'}
             </p>
             {error && <p className="form-error" role="alert">{error}</p>}
             <button className="btn btn-primary btn-block" type="submit" disabled={saving || !canSubmit}>

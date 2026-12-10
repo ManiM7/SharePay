@@ -1,4 +1,5 @@
 // Expense list shown on a group's page, with an "Add expense" button.
+// The server only returns expenses the user created or is part of.
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api.js';
@@ -34,7 +35,7 @@ export default function GroupExpenses({ groupId }) {
       {loading && <p className="muted">Loading expenses…</p>}
       {error && <p className="form-error">{error}</p>}
       {!loading && !error && expenses.length === 0 && (
-        <p className="muted expense-empty">No expenses yet. Add the first bill to split it with the group.</p>
+        <p className="muted expense-empty">No expenses that include you yet. Add a bill to split it with the group.</p>
       )}
 
       <ul className="expense-list">
@@ -55,7 +56,7 @@ export default function GroupExpenses({ groupId }) {
                     You: {formatRupees(e.my_share)} {e.my_status === 'paid' ? 'paid' : 'due'}
                   </span>
                 ) : (
-                  <span className="muted small">Not in this split</span>
+                  <span className="muted small">You're not in this split</span>
                 )}
               </div>
               <div className="expense-progress">

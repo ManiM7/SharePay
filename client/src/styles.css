@@ -653,6 +653,7 @@ button:disabled { cursor: not-allowed; opacity: 0.6; }
 
 .participants { border: 0; padding: 0; margin: 0; }
 .participants > .field-hint { margin: 10px 0 0; }
+.participants > .participants-hint { margin: 0 0 10px; }
 .participant-actions { display: flex; gap: 16px; margin-bottom: 10px; }
 .participant-list {
   list-style: none;

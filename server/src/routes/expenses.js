@@ -46,6 +46,22 @@ function creatorFirst(participantIds, creatorId) {
   ];
 }
 
+// Who may see an expense: the person who created it and the people in its split.
+// Other group members (people left out of the split) must not see it at all.
+// SQL condition for the expense alias `e` and the user id parameter `$n`:
+function canSeeExpenseSql(param) {
+  return `(e.created_by = ${param} OR EXISTS (SELECT 1 FROM expense_participants vis
+                    WHERE vis.expense_id = e.id AND vis.user_id = ${param}))`;
+}
+
+async function isInSplit(db, expenseId, userId) {
+  const result = await db.query(
+    'SELECT 1 FROM expense_participants WHERE expense_id = $1 AND user_id = $2',
+    [expenseId, userId]
+  );
+  return result.rows.length > 0;
+}
+
 async function isGroupMember(groupId, userId) {
   const result = await pool.query(
     'SELECT 1 FROM group_members WHERE group_id = $1 AND user_id = $2',
@@ -110,13 +126,8 @@ router.post('/', async (req, res, next) => {
     );
     const expenseId = expenseResult.rows[0].id;
 
-    const groupResult = await client.query(
-      `SELECT g.name, ARRAY_AGG(m.user_id) AS member_ids
-         FROM expense_groups g JOIN group_members m ON m.group_id = g.id
-        WHERE g.id = $1 GROUP BY g.name`,
-      [groupId]
-    );
-    const { name: groupName, member_ids: memberIds } = groupResult.rows[0];
+    const groupResult = await client.query('SELECT name FROM expense_groups WHERE id = $1', [groupId]);
+    const groupName = groupResult.rows[0].name;
     const label = expenseLabel(null, description, groupName);
 
     // Every selected participant (the creator too, if selected) starts as pending
@@ -130,7 +141,8 @@ router.post('/', async (req, res, next) => {
     }
 
     // --- notifications ---
-    // People in the split get a payment request for their share.
+    // Only people in the split get a payment request for their share. Group members who
+    // were left out are not told about the expense at all (privacy).
     const requests = [];
     for (let i = 0; i < ordered.length; i++) {
       if (ordered[i] === req.user.id) continue;
@@ -143,17 +155,7 @@ router.post('/', async (req, res, next) => {
         actor_id: req.user.id,
       });
     }
-    // Other group members (not in the split) just hear about the new expense.
-    const onlyInformed = memberIds.filter((id) => id !== req.user.id && !ordered.includes(id));
-    const informs = onlyInformed.map((userId) => ({
-      user_id: userId,
-      type: 'expense_created',
-      message: `${req.user.full_name} added ${label} (${rupees(paiseToRupees(totalPaise))}) in ${groupName}`,
-      group_id: groupId,
-      expense_id: expenseId,
-      actor_id: req.user.id,
-    }));
-    await notify(client, [...requests, ...informs]);
+    await notify(client, requests);
 
     await client.query('COMMIT');
     res.status(201).json({ id: expenseId, message: 'Expense created and shared.' });
@@ -213,8 +215,11 @@ router.put('/:id', async (req, res, next) => {
     }
     const expense = expenseResult.rows[0];
     if (expense.created_by !== req.user.id) {
+      const inSplit = await isInSplit(client, expenseId, req.user.id);
       await client.query('ROLLBACK');
-      return res.status(403).json({ message: 'Only the person who created this expense can edit it.' });
+      return inSplit
+        ? res.status(403).json({ message: 'Only the person who created this expense can edit it.' })
+        : res.status(404).json({ message: 'Expense not found.' });
     }
 
     const currentResult = await client.query(
@@ -266,10 +271,16 @@ router.put('/:id', async (req, res, next) => {
     const notifications = [];
     if (resplit) {
 
-      // People taken out of the split lose their (unpaid) share.
+      // People taken out of the split lose their (unpaid) share, and their notifications
+      // about this expense are removed, so they no longer see its amounts.
       await client.query(
         'DELETE FROM expense_participants WHERE expense_id = $1 AND NOT (user_id = ANY($2::int[]))',
         [expenseId, ordered]
+      );
+      await client.query(
+        `DELETE FROM notifications
+          WHERE expense_id = $1 AND user_id <> $2 AND NOT (user_id = ANY($3::int[]))`,
+        [expenseId, expense.created_by, ordered]
       );
 
       for (let i = 0; i < ordered.length; i++) {
@@ -347,8 +358,11 @@ router.delete('/:id', async (req, res, next) => {
     }
     const expense = expenseResult.rows[0];
     if (expense.created_by !== req.user.id) {
+      const inSplit = await isInSplit(client, expenseId, req.user.id);
       await client.query('ROLLBACK');
-      return res.status(403).json({ message: 'Only the person who created this expense can delete it.' });
+      return inSplit
+        ? res.status(403).json({ message: 'Only the person who created this expense can delete it.' })
+        : res.status(404).json({ message: 'Expense not found.' });
     }
 
     await client.query('SELECT id FROM expense_participants WHERE expense_id = $1 FOR UPDATE', [expenseId]);
@@ -375,7 +389,8 @@ router.delete('/:id', async (req, res, next) => {
   }
 });
 
-// GET /api/expenses/group/:groupId -> all expenses of a group with payment progress
+// GET /api/expenses/group/:groupId -> the group's expenses that the user created or is part of,
+// with payment progress. Expenses the user was left out of are not returned.
 router.get('/group/:groupId', async (req, res, next) => {
   const groupId = Number(req.params.groupId);
   if (!Number.isInteger(groupId) || groupId <= 0) {
@@ -400,6 +415,7 @@ router.get('/group/:groupId', async (req, res, next) => {
          JOIN expense_groups g         ON g.id = e.group_id
          JOIN expense_participants ep  ON ep.expense_id = e.id
         WHERE e.group_id = $1
+          AND ${canSeeExpenseSql('$2')}
         GROUP BY e.id, u.full_name, g.name
         ORDER BY e.created_at DESC, e.id DESC`,
       [groupId, req.user.id]
@@ -410,7 +426,9 @@ router.get('/group/:groupId', async (req, res, next) => {
   }
 });
 
-// GET /api/expenses/:id -> one expense with every participant's share and status
+// GET /api/expenses/:id -> one expense with every participant's share and status.
+// Only the creator and the people in the split can open it. Anyone else (including group
+// members left out of the split) gets 404, so they can't even tell the expense exists.
 router.get('/:id', async (req, res, next) => {
   const expenseId = Number(req.params.id);
   if (!Number.isInteger(expenseId) || expenseId <= 0) {
@@ -427,24 +445,14 @@ router.get('/:id', async (req, res, next) => {
          FROM expenses e
          JOIN users u          ON u.id = e.created_by
          JOIN expense_groups g ON g.id = e.group_id
-        WHERE e.id = $1`,
-      [expenseId]
+        WHERE e.id = $1
+          AND ${canSeeExpenseSql('$2')}`,
+      [expenseId, req.user.id]
     );
     if (expenseResult.rows.length === 0) {
       return res.status(404).json({ message: 'Expense not found.' });
     }
     const expense = expenseResult.rows[0];
-
-    // Group members can view it, and so can anyone in the split who has since left the group.
-    if (!(await isGroupMember(expense.group_id, req.user.id))) {
-      const inSplit = await pool.query(
-        'SELECT 1 FROM expense_participants WHERE expense_id = $1 AND user_id = $2',
-        [expenseId, req.user.id]
-      );
-      if (inSplit.rows.length === 0) {
-        return res.status(403).json({ message: 'You are not a member of this group.' });
-      }
-    }
 
     const participantsResult = await pool.query(
       `SELECT u.id, u.full_name, u.email,
