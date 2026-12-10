@@ -3,6 +3,7 @@ const express = require('express');
 const pool = require('../db');
 const requireUser = require('../middleware/auth');
 const { notify, rupees } = require('../notify');
+const { SPLIT_METHODS, toPaise, paiseToRupees, calculateShares } = require('../split');
 
 const router = express.Router();
 router.use(requireUser); // every expense route needs a logged-in user
@@ -10,30 +11,6 @@ router.use(requireUser); // every expense route needs a logged-in user
 const MAX_AMOUNT_PAISE = 1000000 * 100; // ₹10,00,000 expressed in paise
 
 // ---------- helpers ----------
-
-// "2500", "2500.5", 2500.75 -> amount in paise (whole number), or null if invalid.
-// Working in paise avoids floating point mistakes like 0.1 + 0.2 = 0.30000000000000004
-function toPaise(value) {
-  const text = String(value ?? '').trim();
-  if (!/^\d+(\.\d{1,2})?$/.test(text)) return null;
-  const [rupees, decimals = ''] = text.split('.');
-  return Number(rupees) * 100 + Number(decimals.padEnd(2, '0'));
-}
-
-// Splits a total (in paise) equally between `count` people.
-// Any leftover paise are given one each to the first people in the list,
-// so the shares always add up exactly to the total.
-// Example: 100000 paise (₹1000) / 3 -> [33334, 33333, 33333]
-function splitEqually(totalPaise, count) {
-  const base = Math.floor(totalPaise / count);
-  const remainder = totalPaise - base * count;
-  return Array.from({ length: count }, (_, i) => (i < remainder ? base + 1 : base));
-}
-
-// Paise -> "1234.56" string for a NUMERIC(10,2) column
-function paiseToRupees(paise) {
-  return (paise / 100).toFixed(2);
-}
 
 function parseIdList(value) {
   if (!Array.isArray(value)) return null;
@@ -44,13 +21,13 @@ function parseIdList(value) {
 
 // Checks the fields shared by "create" and "edit".
 // Returns an error message, or '' when everything is valid.
-function checkExpenseFields(description, totalPaise, participantIds) {
+function checkExpenseFields(description, totalPaise, participantIds, splitMethod) {
   if (description.length > 255) return 'Description can be at most 255 characters.';
   if (totalPaise === null) return 'Enter the amount as a number with up to 2 decimals, e.g. 2500 or 2500.50.';
   if (totalPaise <= 0) return 'Amount must be more than ₹0.';
   if (totalPaise > MAX_AMOUNT_PAISE) return 'Amount can be at most ₹10,00,000.';
   if (!participantIds || participantIds.length < 2) return 'Select at least 2 people to split with.';
-  if (totalPaise < participantIds.length) return 'Amount is too small to split between these people.';
+  if (!SPLIT_METHODS.includes(splitMethod)) return 'Choose a valid split method.';
   return '';
 }
 
@@ -80,21 +57,30 @@ async function isGroupMember(groupId, userId) {
 // ---------- routes ----------
 
 // POST /api/expenses
-// { group_id, description (optional), total_amount, participant_ids: [..] }
+// { group_id, description (optional), total_amount, participant_ids: [..], split_method }
 router.post('/', async (req, res, next) => {
   const groupId = Number(req.body.group_id);
   const description = (req.body.description || '').trim();
   const totalPaise = toPaise(req.body.total_amount);
   const participantIds = parseIdList(req.body.participant_ids);
+  const splitMethod = req.body.split_method ?? 'equal';
 
   // --- validation ---
   if (!Number.isInteger(groupId) || groupId <= 0) {
     return res.status(400).json({ message: 'Choose a valid group.' });
   }
-  const problem = checkExpenseFields(description, totalPaise, participantIds);
+  const problem = checkExpenseFields(description, totalPaise, participantIds, splitMethod);
   if (problem) {
     return res.status(400).json({ message: problem });
   }
+
+  // Creator first (if selected), so any leftover paisa from rounding goes to them.
+  const ordered = creatorFirst(participantIds, req.user.id);
+  const split = calculateShares(splitMethod, totalPaise, ordered.length);
+  if (split.error) {
+    return res.status(400).json({ message: split.error });
+  }
+  const { shares } = split;
 
   try {
     if (!(await isGroupMember(groupId, req.user.id))) {
@@ -112,17 +98,14 @@ router.post('/', async (req, res, next) => {
     return next(err);
   }
 
-  const ordered = creatorFirst(participantIds, req.user.id);
-  const shares = splitEqually(totalPaise, ordered.length);
-
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
 
     const expenseResult = await client.query(
-      `INSERT INTO expenses (group_id, description, total_amount, created_by)
-       VALUES ($1, $2, $3, $4) RETURNING id`,
-      [groupId, description || null, paiseToRupees(totalPaise), req.user.id]
+      `INSERT INTO expenses (group_id, description, total_amount, created_by, split_method)
+       VALUES ($1, $2, $3, $4, $5) RETURNING id`,
+      [groupId, description || null, paiseToRupees(totalPaise), req.user.id, splitMethod]
     );
     const expenseId = expenseResult.rows[0].id;
 
@@ -182,9 +165,9 @@ router.post('/', async (req, res, next) => {
 });
 
 // PUT /api/expenses/:id
-// { description (optional), total_amount, participant_ids: [..] }
-// Only the creator can edit. Shares are split again when the amount or the people change.
-// Once anyone has paid, the amount and the people are locked (paid records are never
+// { description (optional), total_amount, participant_ids: [..], split_method }
+// Only the creator can edit. Shares are split again when the amount, the people or the
+// split method change. Once anyone has paid, those are locked (paid records are never
 // changed), but the description can still be edited.
 // An older expense keeps its title; it is no longer edited from the form.
 router.put('/:id', async (req, res, next) => {
@@ -192,14 +175,23 @@ router.put('/:id', async (req, res, next) => {
   const description = (req.body.description || '').trim();
   const totalPaise = toPaise(req.body.total_amount);
   const participantIds = parseIdList(req.body.participant_ids);
+  const splitMethod = req.body.split_method ?? 'equal';
 
   if (!Number.isInteger(expenseId) || expenseId <= 0) {
     return res.status(400).json({ message: 'Invalid expense id.' });
   }
-  const problem = checkExpenseFields(description, totalPaise, participantIds);
+  const problem = checkExpenseFields(description, totalPaise, participantIds, splitMethod);
   if (problem) {
     return res.status(400).json({ message: problem });
   }
+
+  // Only the creator can edit (checked below), so the creator is the logged-in user.
+  const ordered = creatorFirst(participantIds, req.user.id);
+  const split = calculateShares(splitMethod, totalPaise, ordered.length);
+  if (split.error) {
+    return res.status(400).json({ message: split.error });
+  }
+  const { shares } = split;
 
   const client = await pool.connect();
   try {
@@ -207,7 +199,8 @@ router.put('/:id', async (req, res, next) => {
 
     // Lock the expense and all its shares, so a payment cannot happen halfway through the edit.
     const expenseResult = await client.query(
-      `SELECT e.id, e.group_id, e.title, e.total_amount, e.created_by, g.name AS group_name
+      `SELECT e.id, e.group_id, e.title, e.total_amount, e.created_by, e.split_method,
+              g.name AS group_name
          FROM expenses e JOIN expense_groups g ON g.id = e.group_id
         WHERE e.id = $1
           FOR UPDATE OF e`,
@@ -234,12 +227,14 @@ router.put('/:id', async (req, res, next) => {
     const peopleChanged =
       currentIds.length !== participantIds.length ||
       participantIds.some((id) => !currentIds.includes(id));
+    const methodChanged = expense.split_method !== splitMethod;
+    const resplit = amountChanged || peopleChanged || methodChanged;
     const paidCount = current.filter((p) => p.status === 'paid').length;
 
-    if ((amountChanged || peopleChanged) && paidCount > 0) {
+    if (resplit && paidCount > 0) {
       await client.query('ROLLBACK');
       return res.status(409).json({
-        message: `${paidCount} ${paidCount === 1 ? 'person has' : 'people have'} already paid, so the amount and the people in the split can no longer be changed. You can still edit the description.`,
+        message: `${paidCount} ${paidCount === 1 ? 'person has' : 'people have'} already paid, so the amount, the people and the split method can no longer be changed. You can still edit the description.`,
       });
     }
 
@@ -255,16 +250,14 @@ router.put('/:id', async (req, res, next) => {
     }
 
     await client.query(
-      'UPDATE expenses SET description = $1, total_amount = $2 WHERE id = $3',
-      [description || null, paiseToRupees(totalPaise), expenseId]
+      'UPDATE expenses SET description = $1, total_amount = $2, split_method = $3 WHERE id = $4',
+      [description || null, paiseToRupees(totalPaise), splitMethod, expenseId]
     );
     const label = expenseLabel(expense.title, description, expense.group_name);
 
     // Split again. Only reached when nobody has paid, so every share here is still pending.
     const notifications = [];
-    if (amountChanged || peopleChanged) {
-      const ordered = creatorFirst(participantIds, expense.created_by);
-      const shares = splitEqually(totalPaise, ordered.length);
+    if (resplit) {
 
       // People taken out of the split lose their (unpaid) share.
       await client.query(
@@ -279,7 +272,7 @@ router.put('/:id', async (req, res, next) => {
 
         if (old) {
           await client.query(
-            'UPDATE expense_participants SET share_amount = $1 WHERE id = $2',
+            'UPDATE expense_participants SET share_amount = $1, split_value = NULL WHERE id = $2',
             [newShare, old.id]
           );
         } else {
@@ -311,8 +304,8 @@ router.put('/:id', async (req, res, next) => {
     await client.query('COMMIT');
     res.json({
       id: expenseId,
-      resplit: amountChanged || peopleChanged,
-      message: amountChanged || peopleChanged ? 'Expense updated and shares recalculated.' : 'Expense updated.',
+      resplit,
+      message: resplit ? 'Expense updated and shares recalculated.' : 'Expense updated.',
     });
   } catch (err) {
     await client.query('ROLLBACK');
@@ -420,7 +413,7 @@ router.get('/:id', async (req, res, next) => {
   try {
     const expenseResult = await pool.query(
       `SELECT e.id, e.group_id, COALESCE(e.title, e.description, 'Expense in ' || g.name) AS title,
-              e.description, e.total_amount,
+              e.description, e.total_amount, e.split_method,
               e.created_at, e.created_by,
               u.full_name AS created_by_name,
               g.name AS group_name
@@ -448,7 +441,7 @@ router.get('/:id', async (req, res, next) => {
 
     const participantsResult = await pool.query(
       `SELECT u.id, u.full_name, u.email,
-              ep.share_amount, ep.status, ep.paid_at,
+              ep.share_amount, ep.split_value, ep.status, ep.paid_at,
               p.id AS payment_id
          FROM expense_participants ep
          JOIN users u         ON u.id = ep.user_id

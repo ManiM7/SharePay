@@ -1,11 +1,13 @@
-// Form to add a shared expense to a group: total amount, optional description, and who is in the split.
+// Form to add a shared expense to a group: total amount, optional description, who is in
+// the split and how it is split (equal, manual, weighted, percentage).
 // The same form edits an existing expense (route /expenses/:id/edit, prop `editing`).
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../api.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import Avatar from '../components/Avatar.jsx';
-import { toPaise } from '../utils/split.js';
+import { formatRupees } from '../utils/format.js';
+import { SPLIT_METHODS, calculateShares, creatorFirst, toPaise } from '../utils/split.js';
 
 const MAX_PAISE = 1000000 * 100; // ₹10,00,000
 
@@ -22,10 +24,11 @@ export default function NewExpense({ editing = false }) {
   const [amount, setAmount] = useState('');
   const [description, setDescription] = useState('');
   const [participantIds, setParticipantIds] = useState([]);
+  const [splitMethod, setSplitMethod] = useState('equal');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
-  // Editing only: how many people have already paid. If any have, the amount
-  // and the people are locked so completed payments stay correct.
+  // Editing only: how many people have already paid. If any have, the amount, the people
+  // and the split method are locked so completed payments stay correct.
   const [paidCount, setPaidCount] = useState(0);
   const locked = editing && paidCount > 0;
 
@@ -52,6 +55,7 @@ export default function NewExpense({ editing = false }) {
         }
         setAmount(String(Number(expense.total_amount)));
         setDescription(expense.description || '');
+        setSplitMethod(expense.split_method || 'equal');
         setParticipantIds(participants.map((p) => p.id));
         setPaidCount(participants.filter((p) => p.status === 'paid').length);
 
@@ -72,6 +76,14 @@ export default function NewExpense({ editing = false }) {
   const count = participantIds.length;
   const amountProblem = getAmountProblem(amount, totalPaise);
 
+  // Each selected person's share, worked out with the same rules the server uses.
+  // Creator first, so any leftover paise go to the creator (when they are in the split).
+  const ordered = creatorFirst(participantIds, user.id);
+  const split = !amountProblem && count >= 2 ? calculateShares(splitMethod, totalPaise, ordered) : null;
+  const shares = split?.shares || null;
+  const shareList = shares ? ordered.map((pid) => shares[pid]) : [];
+  const isUneven = shareList.length > 1 && Math.max(...shareList) !== Math.min(...shareList);
+
   function toggleParticipant(id) {
     setParticipantIds((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]));
   }
@@ -82,14 +94,19 @@ export default function NewExpense({ editing = false }) {
 
     if (amountProblem) return setError(amountProblem);
     if (count < 2) return setError('Select at least 2 people to split with.');
-    if (totalPaise < count) return setError('Amount is too small to split between these people.');
+    if (split?.error) return setError(split.error);
 
     setSaving(true);
     if (editing) {
       try {
         const data = await api(`/expenses/${id}`, {
           method: 'PUT',
-          body: { description, total_amount: amount.trim(), participant_ids: participantIds },
+          body: {
+            description,
+            total_amount: amount.trim(),
+            participant_ids: participantIds,
+            split_method: splitMethod,
+          },
         });
         navigate(`/expenses/${id}`, { state: { updatedMessage: data.message } });
       } catch (err) {
@@ -106,6 +123,7 @@ export default function NewExpense({ editing = false }) {
           description,
           total_amount: amount.trim(),
           participant_ids: participantIds,
+          split_method: splitMethod,
         },
       });
       navigate(`/expenses/${data.id}`, { state: { justCreated: true } });
@@ -139,7 +157,7 @@ export default function NewExpense({ editing = false }) {
       {locked && (
         <p className="form-note banner" role="status">
           {paidCount} {paidCount === 1 ? 'person has' : 'people have'} already paid, so the amount and
-          the people in the split can't be changed. You can still edit the description.
+          the people in the split and the split method can't be changed. You can still edit the description.
         </p>
       )}
 
@@ -164,6 +182,21 @@ export default function NewExpense({ editing = false }) {
             placeholder="e.g. Dinner at the beach"
             value={description} onChange={(e) => setDescription(e.target.value)} />
 
+          <fieldset className="split-methods" disabled={locked}>
+            <legend>How should it be split?</legend>
+            <div className="split-method-options" role="radiogroup">
+              {SPLIT_METHODS.map((m) => (
+                <label key={m.value}
+                  className={`split-method${splitMethod === m.value ? ' is-selected' : ''}${m.ready ? '' : ' is-disabled'}`}>
+                  <input type="radio" name="split_method" value={m.value} checked={splitMethod === m.value}
+                    disabled={!m.ready} onChange={() => setSplitMethod(m.value)} />
+                  <span className="split-method-label">{m.label}</span>
+                  <span className="split-method-hint">{m.ready ? m.hint : 'Coming soon'}</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+
           <fieldset className="participants" disabled={locked}>
             <legend>
               Split between <span className="muted">({count} of {members.length} selected)</span>
@@ -187,11 +220,27 @@ export default function NewExpense({ editing = false }) {
                       {m.full_name}
                       {m.id === user.id && <span className="muted"> (you)</span>}
                     </span>
+                    {shares && shares[m.id] !== undefined && (
+                      <span className="participant-share">{formatRupees(shares[m.id] / 100)}</span>
+                    )}
                   </label>
                 </li>
               ))}
             </ul>
             {count < 2 && <p className="small field-hint is-error">Select at least 2 people.</p>}
+            {split?.error && <p className="small field-hint is-error">{split.error}</p>}
+            {shares && (
+              <p className="split-summary-line" aria-live="polite">
+                {formatRupees(totalPaise / 100)} split equally between {count} people
+                {!isUneven && <> · <strong>{formatRupees(shareList[0] / 100)} each</strong></>}
+                {isUneven && (
+                  <span className="muted">
+                    {' '}· the extra paise go to {participantIds.includes(user.id) ? 'you' : 'the first person'} so
+                    the shares add up to exactly {formatRupees(totalPaise / 100)}
+                  </span>
+                )}
+              </p>
+            )}
           </fieldset>
 
           <div className="expense-form-footer">

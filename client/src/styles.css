@@ -676,6 +676,41 @@ button:disabled { cursor: not-allowed; opacity: 0.6; }
 .participant-option input { width: 18px; height: 18px; accent-color: var(--leaf); flex-shrink: 0; }
 .form .participant-option.is-selected { border-color: var(--leaf); background: var(--leaf-soft); }
 .participant-name { min-width: 0; overflow-wrap: anywhere; }
+.participant-share {
+  margin-left: auto;
+  padding-left: 8px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.split-summary-line { margin: 12px 0 0; font-size: 0.92rem; }
+
+/* Split method picker: four cards, one selected */
+.split-methods { border: 0; padding: 0; margin: 0 0 20px; }
+.split-method-options {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.form .split-method {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 10px 12px;
+  border: 1.5px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  cursor: pointer;
+}
+.split-method input { position: absolute; opacity: 0; pointer-events: none; }
+.split-method-label { font-weight: 700; }
+.split-method-hint { font-size: 0.8rem; font-weight: 400; color: var(--muted); }
+.form .split-method.is-selected { border-color: var(--leaf); background: var(--leaf-soft); }
+.split-method:has(input:focus-visible) { outline: 2px solid var(--ink); outline-offset: 2px; }
+.form .split-method.is-disabled { cursor: not-allowed; opacity: 0.55; }
+.split-methods:disabled .split-method { cursor: not-allowed; }
 
 .expense-form-footer { margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--line); }
 .expense-form-footer .small { margin: 0 0 12px; }
@@ -728,6 +763,10 @@ button:disabled { cursor: not-allowed; opacity: 0.6; }
 .status-row:first-child { border-top: 0; }
 .status-person { display: flex; flex-direction: column; flex: 1; min-width: 0; line-height: 1.35; }
 .status-row .tag { font-size: 0.88rem; font-variant-numeric: tabular-nums; }
+
+@media (max-width: 860px) {
+  .split-method-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 
 @media (max-width: 560px) {
   .participant-list { grid-template-columns: 1fr; }

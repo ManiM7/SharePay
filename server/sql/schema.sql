@@ -25,7 +25,7 @@ CREATE TABLE group_members (
   UNIQUE (group_id, user_id)                   -- a user joins a group only once
 );
 
--- 3. Expenses and each participant's equal share
+-- 3. Expenses and each participant's share
 CREATE TABLE expenses (
   id            SERIAL PRIMARY KEY,
   group_id      INTEGER       NOT NULL REFERENCES expense_groups(id) ON DELETE CASCADE,
@@ -33,7 +33,10 @@ CREATE TABLE expenses (
   description   VARCHAR(255),                -- optional
   total_amount  NUMERIC(10,2) NOT NULL CHECK (total_amount > 0),
   created_by    INTEGER       NOT NULL REFERENCES users(id),
-  created_at    TIMESTAMP     NOT NULL DEFAULT NOW()
+  created_at    TIMESTAMP     NOT NULL DEFAULT NOW(),
+  split_method  VARCHAR(10)   NOT NULL DEFAULT 'equal'
+                CONSTRAINT expenses_split_method_check
+                CHECK (split_method IN ('equal', 'manual', 'weighted', 'percentage'))
 );
 
 CREATE TABLE expense_participants (
@@ -41,6 +44,9 @@ CREATE TABLE expense_participants (
   expense_id    INTEGER       NOT NULL REFERENCES expenses(id) ON DELETE CASCADE,
   user_id       INTEGER       NOT NULL REFERENCES users(id),
   share_amount  NUMERIC(10,2) NOT NULL CHECK (share_amount >= 0),
+  split_value   NUMERIC(8,2)                 -- weight or percentage; NULL for equal/manual
+                CONSTRAINT expense_participants_split_value_check
+                CHECK (split_value IS NULL OR split_value > 0),
   status        VARCHAR(10)   NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'paid')),
   paid_at       TIMESTAMP,
   UNIQUE (expense_id, user_id)
