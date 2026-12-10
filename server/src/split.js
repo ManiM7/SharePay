@@ -57,7 +57,8 @@ function formatPaise(paise) {
 //   method      - one of SPLIT_METHODS
 //   totalPaise  - the expense total in paise
 //   orderedIds  - user ids in the split, creator first
-//   values      - { [userId]: text } entered per person (manual: amount in ₹, weighted: weight)
+//   values      - { [userId]: text } entered per person
+//                 (manual: amount in ₹, weighted: weight, percentage: % of the total)
 // Returns { shares: [paise, ...], splitValues: [number|null, ...] } in the order of
 // orderedIds, or { error: 'message' }.
 function calculateShares(method, totalPaise, orderedIds, values) {
@@ -104,6 +105,33 @@ function calculateShares(method, totalPaise, orderedIds, values) {
     const shares = splitByUnits(totalPaise, units);
     if (shares.some((p) => p <= 0)) {
       return { error: 'The amount is too small for these weights: someone would pay ₹0.' };
+    }
+    return { shares, splitValues: units.map((u) => u / 100) };
+  }
+
+  if (method === 'percentage') {
+    if (!values || typeof values !== 'object') return { error: 'Enter a percentage for each person.' };
+    const units = [];
+    for (const id of orderedIds) {
+      if (String(values[id] ?? '').trim() === '') return { error: 'Enter a percentage for each person.' };
+      const hundredths = toPaise(values[id]); // 33.33% -> 3333
+      if (hundredths === null) return { error: 'Enter each percentage as a number with up to 2 decimals, e.g. 40 or 33.33.' };
+      if (hundredths <= 0) return { error: 'Each percentage must be more than 0. Untick anyone who pays nothing.' };
+      if (hundredths > 10000) return { error: 'A percentage can be at most 100.' };
+      units.push(hundredths);
+    }
+    const totalUnits = units.reduce((sum, u) => sum + u, 0);
+    if (totalUnits !== 10000) {
+      const totalText = (totalUnits / 100).toFixed(2).replace(/\.00$/, '');
+      return {
+        error: totalUnits < 10000
+          ? `The percentages add up to ${totalText}%. They must add up to exactly 100%.`
+          : `The percentages add up to ${totalText}%, which is more than 100%.`,
+      };
+    }
+    const shares = splitByUnits(totalPaise, units);
+    if (shares.some((p) => p <= 0)) {
+      return { error: 'The amount is too small for these percentages: someone would pay ₹0.' };
     }
     return { shares, splitValues: units.map((u) => u / 100) };
   }

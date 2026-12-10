@@ -36,7 +36,7 @@ export const SPLIT_METHODS = [
   { value: 'equal', label: 'Equal', hint: 'Everyone pays the same', ready: true },
   { value: 'manual', label: 'Manual', hint: 'Enter each amount', ready: true },
   { value: 'weighted', label: 'Weighted', hint: 'Shares by weight', ready: true },
-  { value: 'percentage', label: 'Percentage', hint: 'Shares by %', ready: false },
+  { value: 'percentage', label: 'Percentage', hint: 'Shares by %', ready: true },
 ];
 
 // Creator first (if selected), the same order the server uses,
@@ -46,7 +46,8 @@ export function creatorFirst(ids, creatorId) {
 }
 
 // Same rules as calculateShares on the server.
-//   values - { [userId]: text } typed per person (manual: amount in ₹, weighted: weight)
+//   values - { [userId]: text } typed per person
+//            (manual: amount in ₹, weighted: weight, percentage: % of the total)
 // Returns { shares: { [userId]: paise } } or { error: 'message' }.
 // Manual splits also return `assigned` (paise entered so far), even when there is an error,
 // so the form can show how much is left to assign.
@@ -99,5 +100,34 @@ export function calculateShares(method, totalPaise, orderedIds, values = {}) {
     };
   }
 
+  if (method === 'percentage') {
+    // Percentages are counted in hundredths (33.33% -> 3333) so 100% is exactly 10000.
+    let percentUnits = 0;
+    let problem = '';
+    const units = [];
+    for (const id of orderedIds) {
+      const text = String(values[id] ?? '').trim();
+      const hundredths = toPaise(text);
+      if (hundredths !== null) percentUnits += hundredths;
+      units.push(hundredths);
+      if (!problem && !text) problem = 'Enter a percentage for each selected person.';
+      else if (!problem && hundredths === null) problem = 'Percentages must be numbers with up to 2 decimals (e.g. 40 or 33.33).';
+      else if (!problem && hundredths === 0) problem = 'Each percentage must be more than 0. Untick anyone who pays nothing.';
+      else if (!problem && hundredths > 10000) problem = 'A percentage can be at most 100.';
+    }
+    if (problem) return { error: problem, percentUnits };
+    if (percentUnits !== 10000) return { error: 'The percentages must add up to 100%.', percentUnits, sumOff: true };
+    const list = splitByUnits(totalPaise, units);
+    if (list.some((p) => p <= 0)) {
+      return { error: 'The amount is too small for these percentages: someone would pay ₹0.', percentUnits };
+    }
+    return { shares: Object.fromEntries(orderedIds.map((id, i) => [id, list[i]])), percentUnits };
+  }
+
   return { error: 'This split method is not available yet.' };
+}
+
+// 9550 hundredths -> "95.5"
+export function formatPercent(units) {
+  return String(Number((units / 100).toFixed(2)));
 }

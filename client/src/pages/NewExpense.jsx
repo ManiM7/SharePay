@@ -7,7 +7,9 @@ import { api } from '../api.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import Avatar from '../components/Avatar.jsx';
 import { formatRupees } from '../utils/format.js';
-import { SPLIT_METHODS, calculateShares, creatorFirst, toPaise } from '../utils/split.js';
+import {
+  SPLIT_METHODS, calculateShares, creatorFirst, formatPercent, splitEqually, toPaise,
+} from '../utils/split.js';
 
 const MAX_PAISE = 1000000 * 100; // ₹10,00,000
 
@@ -29,6 +31,8 @@ export default function NewExpense({ editing = false }) {
   const [manualAmounts, setManualAmounts] = useState({});
   // Weighted split: each person's weight, { [userId]: '2' }. Anyone without one has weight 1.
   const [weights, setWeights] = useState({});
+  // Percentage split: each person's % of the total, { [userId]: '40' }
+  const [percents, setPercents] = useState({});
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   // Editing only: how many people have already paid. If any have, the amount, the people
@@ -63,6 +67,9 @@ export default function NewExpense({ editing = false }) {
         if (expense.split_method === 'manual') {
           setManualAmounts(Object.fromEntries(participants.map((p) => [p.id, String(Number(p.share_amount))])));
         }
+        if (expense.split_method === 'percentage') {
+          setPercents(Object.fromEntries(participants.map((p) => [p.id, String(Number(p.split_value))])));
+        }
         if (expense.split_method === 'weighted') {
           setWeights(Object.fromEntries(participants.map((p) => [p.id, String(Number(p.split_value ?? 1))])));
         }
@@ -91,16 +98,21 @@ export default function NewExpense({ editing = false }) {
   const ordered = creatorFirst(participantIds, user.id);
   const isManual = splitMethod === 'manual';
   const isWeighted = splitMethod === 'weighted';
+  const isPercentage = splitMethod === 'percentage';
+  const hasInputs = isManual || isWeighted || isPercentage;
   const weightOf = (pid) => weights[pid] ?? '1';
-  const values = isManual
-    ? manualAmounts
-    : isWeighted ? Object.fromEntries(ordered.map((pid) => [pid, weightOf(pid)])) : {};
+  let values = {};
+  if (isManual) values = manualAmounts;
+  if (isWeighted) values = Object.fromEntries(ordered.map((pid) => [pid, weightOf(pid)]));
+  if (isPercentage) values = percents;
   const split = !amountProblem && count >= 2 ? calculateShares(splitMethod, totalPaise, ordered, values) : null;
   const shares = split?.shares || null;
   const shareList = shares ? ordered.map((pid) => shares[pid]) : [];
   const isUneven = shareList.length > 1 && Math.max(...shareList) !== Math.min(...shareList);
   // Manual: how much of the total is still to be assigned (negative = assigned too much)
   const leftPaise = isManual && split ? totalPaise - split.assigned : 0;
+  // Percentage: how many % (in hundredths) are still to be given out (negative = over 100%)
+  const leftPercent = isPercentage && split ? 10000 - split.percentUnits : 0;
   // The "must add up to the total" problem is shown by the tally line, not as a separate error.
   const splitProblem = split?.error && !split.sumOff ? split.error : '';
   const canSubmit = !split?.error;
@@ -118,12 +130,18 @@ export default function NewExpense({ editing = false }) {
         setManualAmounts(Object.fromEntries(ordered.map((pid) => [pid, String(equal[pid] / 100)])));
       }
     }
+    // Same for percentages: start from equal percentages that add up to exactly 100
+    // (3 people -> 33.34, 33.33, 33.33).
+    if (method === 'percentage' && count > 0 && !ordered.some((pid) => String(percents[pid] ?? '').trim())) {
+      const equal = splitEqually(10000, count);
+      setPercents(Object.fromEntries(ordered.map((pid, i) => [pid, formatPercent(equal[i])])));
+    }
     setSplitMethod(method);
   }
 
   // Only the selected people's values are sent.
   function splitValuesToSend() {
-    if (!isManual && !isWeighted) return undefined;
+    if (!hasInputs) return undefined;
     return Object.fromEntries(ordered.map((pid) => [pid, String(values[pid] ?? '').trim()]));
   }
 
@@ -250,7 +268,7 @@ export default function NewExpense({ editing = false }) {
                 Clear
               </button>
             </div>
-            <ul className={`participant-list${isManual || isWeighted ? ' has-inputs' : ''}`}>
+            <ul className={`participant-list${hasInputs ? ' has-inputs' : ''}`}>
               {members.map((m) => {
                 const selected = participantIds.includes(m.id);
                 return (
@@ -281,6 +299,15 @@ export default function NewExpense({ editing = false }) {
                           onChange={(e) => setWeights((w) => ({ ...w, [m.id]: e.target.value }))} />
                       </span>
                     )}
+                    {selected && isPercentage && (
+                      <span className="share-input weight-input percent-input">
+                        <input inputMode="decimal" placeholder="0" autoComplete="off"
+                          aria-label={`Percentage for ${m.full_name}`}
+                          value={percents[m.id] ?? ''}
+                          onChange={(e) => setPercents((v) => ({ ...v, [m.id]: e.target.value }))} />
+                        <span aria-hidden="true">%</span>
+                      </span>
+                    )}
                     {selected && !isManual && (
                       <span className="participant-share">
                         {shares && shares[m.id] !== undefined ? formatRupees(shares[m.id] / 100) : '–'}
@@ -300,6 +327,17 @@ export default function NewExpense({ editing = false }) {
                   {leftPaise === 0 && 'Fully assigned'}
                   {leftPaise > 0 && `${formatRupees(leftPaise / 100)} left to assign`}
                   {leftPaise < 0 && `${formatRupees(-leftPaise / 100)} over the total`}
+                </strong>
+              </p>
+            )}
+            {isPercentage && split && (
+              <p className={`split-tally ${leftPercent === 0 ? 'is-done' : leftPercent > 0 ? 'is-left' : 'is-over'}`}
+                aria-live="polite">
+                <span>Total {formatPercent(split.percentUnits)}% of 100%</span>
+                <strong>
+                  {leftPercent === 0 && 'Adds up to 100%'}
+                  {leftPercent > 0 && `${formatPercent(leftPercent)}% left to assign`}
+                  {leftPercent < 0 && `${formatPercent(-leftPercent)}% over 100%`}
                 </strong>
               </p>
             )}
