@@ -56,7 +56,7 @@ export function calculateShares(method, totalPaise, orderedIds, values = {}) {
 
   // Only one person in the split: they pay the whole amount, whatever the method.
   if (count === 1 && SPLIT_METHODS.some((m) => m.value === method)) {
-    return { shares: { [orderedIds[0]]: totalPaise }, single: true, assigned: totalPaise, percentUnits: 10000 };
+    return { shares: { [orderedIds[0]]: totalPaise }, single: true };
   }
   if (method === 'equal') {
     if (totalPaise < count) return { error: 'Amount is too small to split between these people.' };
@@ -65,21 +65,8 @@ export function calculateShares(method, totalPaise, orderedIds, values = {}) {
   }
 
   if (method === 'manual') {
-    let assigned = 0;
-    let problem = '';
-    const shares = {};
-    for (const id of orderedIds) {
-      const text = String(values[id] ?? '').trim();
-      const paise = toPaise(text);
-      if (paise !== null) assigned += paise;
-      shares[id] = paise;
-      if (!problem && !text) problem = 'Enter an amount for each selected person.';
-      else if (!problem && paise === null) problem = 'Use numbers only, with up to 2 decimals (e.g. 800.50).';
-      else if (!problem && paise === 0) problem = 'Each person must pay more than ₹0. Untick anyone who pays nothing.';
-    }
-    if (problem) return { error: problem, assigned };
-    if (assigned !== totalPaise) return { error: 'The amounts must add up to the total.', assigned, sumOff: true };
-    return { shares, assigned };
+    const fill = fillManualShares(totalPaise, orderedIds, values);
+    return fill.error ? fill : { ...fill, shares: fill.amounts };
   }
 
   if (method === 'weighted') {
@@ -106,30 +93,123 @@ export function calculateShares(method, totalPaise, orderedIds, values = {}) {
   }
 
   if (method === 'percentage') {
-    // Percentages are counted in hundredths (33.33% -> 3333) so 100% is exactly 10000.
-    let percentUnits = 0;
-    let problem = '';
-    const units = [];
-    for (const id of orderedIds) {
-      const text = String(values[id] ?? '').trim();
-      const hundredths = toPaise(text);
-      if (hundredths !== null) percentUnits += hundredths;
-      units.push(hundredths);
-      if (!problem && !text) problem = 'Enter a percentage for each selected person.';
-      else if (!problem && hundredths === null) problem = 'Percentages must be numbers with up to 2 decimals (e.g. 40 or 33.33).';
-      else if (!problem && hundredths === 0) problem = 'Each percentage must be more than 0. Untick anyone who pays nothing.';
-      else if (!problem && hundredths > 10000) problem = 'A percentage can be at most 100.';
-    }
-    if (problem) return { error: problem, percentUnits };
-    if (percentUnits !== 10000) return { error: 'The percentages must add up to 100%.', percentUnits, sumOff: true };
-    const list = splitByUnits(totalPaise, units);
-    if (list.some((p) => p <= 0)) {
-      return { error: 'The amount is too small for these percentages: someone would pay ₹0.', percentUnits };
-    }
-    return { shares: Object.fromEntries(orderedIds.map((id, i) => [id, list[i]])), percentUnits };
+    return fillPercentShares(totalPaise, orderedIds, values);
   }
 
   return { error: 'This split method is not available yet.' };
+}
+
+// Shared by the manual (paise) and percentage (hundredths of a %) splits.
+//   total - what has to be shared out (paise, or 10000 for 100%)
+//   typed - { [userId]: text } values the creator typed. An empty box means "not assigned".
+// People with a typed value keep it exactly. Whatever is left of the total is shared equally
+// (whole units, leftover units one each to the first of them, creator first) by everyone
+// without a typed value, so everything always adds up to the total. Before anything is typed,
+// everyone shows 0.
+function fillRemaining(total, orderedIds, typed = {}) {
+  const values = {};
+  const isAuto = {};
+  const autoIds = [];
+  let typedTotal = 0;
+  let invalid = false;
+  let zero = false;
+  let biggest = 0;
+  for (const id of orderedIds) {
+    const text = String(typed[id] ?? '').trim();
+    if (!text) {
+      autoIds.push(id);
+      isAuto[id] = true;
+      continue;
+    }
+    const units = toPaise(text); // up to 2 decimals -> whole hundredths
+    values[id] = units;
+    if (units === null) invalid = true;
+    else {
+      typedTotal += units;
+      if (units === 0) zero = true;
+      biggest = Math.max(biggest, units);
+    }
+  }
+  const anyTyped = autoIds.length < orderedIds.length;
+  const left = total - typedTotal;
+  const autoShares = anyTyped && left > 0 ? splitEqually(left, autoIds.length) : [];
+  autoIds.forEach((id, i) => { values[id] = autoShares[i] ?? 0; });
+  return {
+    values, isAuto, typedTotal, left, autoCount: autoIds.length, anyTyped, invalid, zero, biggest,
+    // less than one unit each is left for the people without a typed value
+    tooLittle: anyTyped && left >= 0 && autoIds.length > 0 && left < autoIds.length,
+  };
+}
+
+// Manual split: typed ₹ amounts are kept, the rest of the total is shared equally.
+// Returns {
+//   amounts:   { [userId]: paise } every selected person's amount (typed or automatic)
+//   isAuto:    { [userId]: true } people whose amount was worked out automatically
+//   typedPaise: sum of the typed amounts, leftPaise: total - typedPaise, autoCount, anyTyped
+//   error, sumOff (the error is about the total, shown by the tally line) }
+export function fillManualShares(totalPaise, orderedIds, typed = {}) {
+  const f = fillRemaining(totalPaise, orderedIds, typed);
+  const result = {
+    amounts: f.values, isAuto: f.isAuto, typedPaise: f.typedTotal, leftPaise: f.left,
+    autoCount: f.autoCount, anyTyped: f.anyTyped,
+  };
+  if (f.invalid) return { ...result, error: 'Use numbers only, with up to 2 decimals (e.g. 800.50).' };
+  if (f.zero) return { ...result, error: 'Each person must pay more than ₹0. Untick anyone who pays nothing.' };
+  if (!f.anyTyped) {
+    return { ...result, error: 'Enter an amount for at least one person. The rest is shared equally.', sumOff: true };
+  }
+  if (f.left < 0) {
+    return { ...result, error: 'The amounts entered are more than the total. Lower an amount.', sumOff: true };
+  }
+  if (f.autoCount === 0 && f.left > 0) {
+    return { ...result, error: 'The amounts must add up to the total.', sumOff: true };
+  }
+  if (f.tooLittle) {
+    return {
+      ...result,
+      error: 'Nothing is left for the people without an amount, so they would pay ₹0. Lower an amount or untick them.',
+    };
+  }
+  return result;
+}
+
+// Percentage split: typed percentages are kept, the rest of 100% is shared equally.
+// Everything is in hundredths of a percent (14% -> 1400, 100% -> 10000), so there are no
+// floating point mistakes. Example: 14% typed for A, the other 86% shared by 3 people
+// -> 2867, 2867, 2866 (28.67%, 28.67%, 28.66%).
+// Returns {
+//   percents:  { [userId]: hundredths } every selected person's % (typed or automatic)
+//   isAuto, typedUnits, leftUnits (10000 - typedUnits), autoCount, anyTyped,
+//   shares: { [userId]: paise } when there is no error, error, sumOff }
+export function fillPercentShares(totalPaise, orderedIds, typed = {}) {
+  const f = fillRemaining(10000, orderedIds, typed);
+  const result = {
+    percents: f.values, isAuto: f.isAuto, typedUnits: f.typedTotal, leftUnits: f.left,
+    autoCount: f.autoCount, anyTyped: f.anyTyped,
+  };
+  if (f.invalid) return { ...result, error: 'Percentages must be numbers with up to 2 decimals (e.g. 40 or 33.33).' };
+  if (f.zero) return { ...result, error: 'Each percentage must be more than 0. Untick anyone who pays nothing.' };
+  if (f.biggest > 10000) return { ...result, error: 'A percentage can be at most 100.' };
+  if (!f.anyTyped) {
+    return { ...result, error: 'Enter a percentage for at least one person. The rest is shared equally.', sumOff: true };
+  }
+  if (f.left < 0) {
+    return { ...result, error: 'The percentages entered add up to more than 100%. Lower one.', sumOff: true };
+  }
+  if (f.autoCount === 0 && f.left > 0) {
+    return { ...result, error: 'The percentages must add up to exactly 100%.', sumOff: true };
+  }
+  if (f.tooLittle) {
+    return {
+      ...result,
+      error: 'Nothing is left of 100% for the people without a percentage. Lower one or untick them.',
+    };
+  }
+  const list = splitByUnits(totalPaise, orderedIds.map((id) => f.values[id]));
+  if (list.some((p) => p <= 0)) {
+    return { ...result, error: 'The amount is too small for these percentages: someone would pay ₹0.' };
+  }
+  return { ...result, shares: Object.fromEntries(orderedIds.map((id, i) => [id, list[i]])) };
 }
 
 // 9550 hundredths -> "95.5"

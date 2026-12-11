@@ -8,7 +8,7 @@ import { useAuth } from '../context/AuthContext.jsx';
 import Avatar from '../components/Avatar.jsx';
 import { formatRupees } from '../utils/format.js';
 import {
-  SPLIT_METHODS, calculateShares, creatorFirst, formatPercent, splitEqually, toPaise,
+  SPLIT_METHODS, calculateShares, creatorFirst, formatPercent, toPaise,
 } from '../utils/split.js';
 
 const MAX_PAISE = 1000000 * 100; // ₹10,00,000
@@ -27,11 +27,13 @@ export default function NewExpense({ editing = false }) {
   const [description, setDescription] = useState('');
   const [participantIds, setParticipantIds] = useState([]);
   const [splitMethod, setSplitMethod] = useState('equal');
-  // Manual split: the ₹ amount typed for each person, { [userId]: '800' }
+  // Manual split: the ₹ amount typed for each person, { [userId]: '800' }. People with no
+  // typed amount share the rest of the total equally (worked out, not stored here).
   const [manualAmounts, setManualAmounts] = useState({});
   // Weighted split: each person's weight, { [userId]: '2' }. Anyone without one has weight 1.
   const [weights, setWeights] = useState({});
-  // Percentage split: each person's % of the total, { [userId]: '40' }
+  // Percentage split: the % typed for each person, { [userId]: '40' }. People with no
+  // typed % share the rest of 100% equally (worked out, not stored here).
   const [percents, setPercents] = useState({});
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -118,10 +120,10 @@ export default function NewExpense({ editing = false }) {
   const shares = split?.shares || null;
   const shareList = shares ? ordered.map((pid) => shares[pid]) : [];
   const isUneven = shareList.length > 1 && Math.max(...shareList) !== Math.min(...shareList);
-  // Manual: how much of the total is still to be assigned (negative = assigned too much)
-  const leftPaise = isManual && split ? totalPaise - split.assigned : 0;
-  // Percentage: how many % (in hundredths) are still to be given out (negative = over 100%)
-  const leftPercent = isPercentage && split ? 10000 - split.percentUnits : 0;
+  // Manual: what is left after the typed amounts (negative = typed more than the total)
+  const leftPaise = isManual && split && !single ? split.leftPaise : 0;
+  // Percentage: what is left of 100% after the typed % (hundredths, negative = over 100%)
+  const leftPercent = isPercentage && split && !single ? split.leftUnits : 0;
   // The "must add up to the total" problem is shown by the tally line, not as a separate error.
   const splitProblem = split?.error && !split.sumOff ? split.error : '';
   const canSubmit = !split?.error && !peopleProblem;
@@ -131,19 +133,14 @@ export default function NewExpense({ editing = false }) {
   }
 
   function chooseMethod(method) {
-    // Switching to manual with nothing typed yet: start from the equal split, so the
-    // creator only has to adjust the amounts that differ.
-    if (method === 'manual' && !ordered.some((pid) => String(manualAmounts[pid] ?? '').trim())) {
-      const equal = !amountProblem && count >= 1 ? calculateShares('equal', totalPaise, ordered).shares : null;
-      if (equal) {
-        setManualAmounts(Object.fromEntries(ordered.map((pid) => [pid, String(equal[pid] / 100)])));
-      }
+    // Switching to manual starts with nobody assigned: everyone shows ₹0 until the creator
+    // types an amount, then the rest is shared equally by the others.
+    if (method === 'manual' && splitMethod !== 'manual') {
+      setManualAmounts({});
     }
-    // Same for percentages: start from equal percentages that add up to exactly 100
-    // (3 people -> 33.34, 33.33, 33.33).
-    if (method === 'percentage' && count > 0 && !ordered.some((pid) => String(percents[pid] ?? '').trim())) {
-      const equal = splitEqually(10000, count);
-      setPercents(Object.fromEntries(ordered.map((pid, i) => [pid, formatPercent(equal[i])])));
+    // Same for percentages: everyone starts at 0% until the creator types one.
+    if (method === 'percentage' && splitMethod !== 'percentage') {
+      setPercents({});
     }
     setSplitMethod(method);
   }
@@ -156,6 +153,14 @@ export default function NewExpense({ editing = false }) {
       const only = ordered[0];
       if (isManual) return { [only]: amount.trim() };
       if (isPercentage) return { [only]: '100' };
+    }
+    // Manual: send every person's final amount, typed or shared automatically.
+    if (isManual && shares) {
+      return Object.fromEntries(ordered.map((pid) => [pid, (shares[pid] / 100).toFixed(2)]));
+    }
+    // Percentage: send every person's final %, typed or shared automatically.
+    if (isPercentage && shares) {
+      return Object.fromEntries(ordered.map((pid) => [pid, formatPercent(split.percents[pid])]));
     }
     return Object.fromEntries(ordered.map((pid) => [pid, String(values[pid] ?? '').trim()]));
   }
@@ -300,15 +305,23 @@ export default function NewExpense({ editing = false }) {
                         {m.id === user.id && <span className="muted"> (you)</span>}
                       </span>
                     </label>
-                    {selected && isManual && !single && (
-                      <span className="share-input">
-                        <span aria-hidden="true">₹</span>
-                        <input inputMode="decimal" placeholder="0" autoComplete="off"
-                          aria-label={`Amount for ${m.full_name}`}
-                          value={manualAmounts[m.id] ?? ''}
-                          onChange={(e) => setManualAmounts((v) => ({ ...v, [m.id]: e.target.value }))} />
-                      </span>
-                    )}
+                    {selected && isManual && !single && (() => {
+                      // An empty box is "automatic": it shows the shared amount as its placeholder.
+                      const auto = Boolean(split?.isAuto?.[m.id]);
+                      const autoText = auto ? String((split.amounts[m.id] ?? 0) / 100) : '0';
+                      return (
+                        <span className={`share-input${auto ? ' is-auto' : ''}`}
+                          title={auto ? 'Shared automatically. Type an amount to fix it.' : 'Clear to share automatically'}>
+                          <span aria-hidden="true">₹</span>
+                          <input inputMode="decimal" placeholder={autoText} autoComplete="off"
+                            aria-label={auto
+                              ? `Amount for ${m.full_name}, automatic ₹${autoText}`
+                              : `Amount for ${m.full_name}`}
+                            value={manualAmounts[m.id] ?? ''}
+                            onChange={(e) => setManualAmounts((v) => ({ ...v, [m.id]: e.target.value }))} />
+                        </span>
+                      );
+                    })()}
                     {selected && isWeighted && (
                       <span className="share-input weight-input">
                         <span aria-hidden="true">×</span>
@@ -318,15 +331,23 @@ export default function NewExpense({ editing = false }) {
                           onChange={(e) => setWeights((w) => ({ ...w, [m.id]: e.target.value }))} />
                       </span>
                     )}
-                    {selected && isPercentage && !single && (
-                      <span className="share-input weight-input percent-input">
-                        <input inputMode="decimal" placeholder="0" autoComplete="off"
-                          aria-label={`Percentage for ${m.full_name}`}
-                          value={percents[m.id] ?? ''}
-                          onChange={(e) => setPercents((v) => ({ ...v, [m.id]: e.target.value }))} />
-                        <span aria-hidden="true">%</span>
-                      </span>
-                    )}
+                    {selected && isPercentage && !single && (() => {
+                      // An empty box is "automatic": it shows the shared % as its placeholder.
+                      const auto = Boolean(split?.isAuto?.[m.id]);
+                      const autoText = auto ? formatPercent(split.percents[m.id] ?? 0) : '0';
+                      return (
+                        <span className={`share-input weight-input percent-input${auto ? ' is-auto' : ''}`}
+                          title={auto ? 'Shared automatically. Type a % to fix it.' : 'Clear to share automatically'}>
+                          <input inputMode="decimal" placeholder={autoText} autoComplete="off"
+                            aria-label={auto
+                              ? `Percentage for ${m.full_name}, automatic ${autoText}%`
+                              : `Percentage for ${m.full_name}`}
+                            value={percents[m.id] ?? ''}
+                            onChange={(e) => setPercents((v) => ({ ...v, [m.id]: e.target.value }))} />
+                          <span aria-hidden="true">%</span>
+                        </span>
+                      );
+                    })()}
                     {selected && (!isManual || single) && (
                       <span className="participant-share">
                         {shares && shares[m.id] !== undefined ? formatRupees(shares[m.id] / 100) : '–'}
@@ -345,26 +366,44 @@ export default function NewExpense({ editing = false }) {
               </p>
             )}
             {isManual && split && !single && (
-              <p className={`split-tally ${leftPaise === 0 ? 'is-done' : leftPaise > 0 ? 'is-left' : 'is-over'}`}
-                aria-live="polite">
-                <span>Assigned {formatRupees(split.assigned / 100)} of {formatRupees(totalPaise / 100)}</span>
-                <strong>
-                  {leftPaise === 0 && 'Fully assigned'}
-                  {leftPaise > 0 && `${formatRupees(leftPaise / 100)} left to assign`}
-                  {leftPaise < 0 && `${formatRupees(-leftPaise / 100)} over the total`}
-                </strong>
-              </p>
+              <>
+                <p className={`split-tally ${leftPaise < 0 || (split.error && !split.sumOff)
+                  ? 'is-over' : !split.anyTyped || (split.autoCount === 0 && leftPaise > 0) ? 'is-left' : 'is-done'}`}
+                  aria-live="polite">
+                  <span>Entered {formatRupees(split.typedPaise / 100)} of {formatRupees(totalPaise / 100)}</span>
+                  <strong>
+                    {!split.anyTyped && 'Enter an amount for someone'}
+                    {split.anyTyped && leftPaise < 0 && `${formatRupees(-leftPaise / 100)} over the total`}
+                    {split.anyTyped && leftPaise >= 0 && split.autoCount > 0 &&
+                      `${formatRupees(leftPaise / 100)} shared equally by ${split.autoCount} ${split.autoCount === 1 ? 'person' : 'people'}`}
+                    {split.anyTyped && leftPaise > 0 && split.autoCount === 0 && `${formatRupees(leftPaise / 100)} left to assign`}
+                    {split.anyTyped && leftPaise === 0 && split.autoCount === 0 && 'Fully assigned'}
+                  </strong>
+                </p>
+                <p className="small field-hint">
+                  Type a fixed amount for anyone. Empty boxes (dashed) share the rest equally; clear a box to make it automatic again.
+                </p>
+              </>
             )}
             {isPercentage && split && !single && (
-              <p className={`split-tally ${leftPercent === 0 ? 'is-done' : leftPercent > 0 ? 'is-left' : 'is-over'}`}
-                aria-live="polite">
-                <span>Total {formatPercent(split.percentUnits)}% of 100%</span>
-                <strong>
-                  {leftPercent === 0 && 'Adds up to 100%'}
-                  {leftPercent > 0 && `${formatPercent(leftPercent)}% left to assign`}
-                  {leftPercent < 0 && `${formatPercent(-leftPercent)}% over 100%`}
-                </strong>
-              </p>
+              <>
+                <p className={`split-tally ${leftPercent < 0 || (split.error && !split.sumOff)
+                  ? 'is-over' : !split.anyTyped || (split.autoCount === 0 && leftPercent > 0) ? 'is-left' : 'is-done'}`}
+                  aria-live="polite">
+                  <span>Entered {formatPercent(split.typedUnits)}% of 100%</span>
+                  <strong>
+                    {!split.anyTyped && 'Enter a percentage for someone'}
+                    {split.anyTyped && leftPercent < 0 && `${formatPercent(-leftPercent)}% over 100%`}
+                    {split.anyTyped && leftPercent >= 0 && split.autoCount > 0 &&
+                      `${formatPercent(leftPercent)}% shared equally by ${split.autoCount} ${split.autoCount === 1 ? 'person' : 'people'}`}
+                    {split.anyTyped && leftPercent > 0 && split.autoCount === 0 && `${formatPercent(leftPercent)}% left to assign`}
+                    {split.anyTyped && leftPercent === 0 && split.autoCount === 0 && 'Adds up to 100%'}
+                  </strong>
+                </p>
+                <p className="small field-hint">
+                  Type a fixed % for anyone. Empty boxes (dashed) share the rest of 100% equally; clear a box to make it automatic again.
+                </p>
+              </>
             )}
             {isWeighted && shares && !single && (
               <p className="split-summary-line" aria-live="polite">
