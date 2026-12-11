@@ -35,6 +35,17 @@ function splitByUnits(totalPaise, units) {
   return shares;
 }
 
+// Value saved for the only person in a split: 100 (%) for percentage, their weight
+// (or 1 if it is missing or invalid) for weighted, nothing for equal / manual.
+function singleSplitValue(method, values, id) {
+  if (method === 'percentage') return 100;
+  if (method === 'weighted') {
+    const hundredths = toPaise(values && typeof values === 'object' ? values[id] : null);
+    return hundredths !== null && hundredths > 0 && hundredths <= MAX_WEIGHT * 100 ? hundredths / 100 : 1;
+  }
+  return null;
+}
+
 // Rupees text for messages: 150000 paise -> "₹1,500", 33333 -> "₹333.33"
 function formatPaise(paise) {
   const sign = paise < 0 ? '-' : '';
@@ -47,6 +58,11 @@ function formatPaise(paise) {
 // orderedIds, or { error: 'message' }.
 function calculateShares(method, totalPaise, orderedIds, values) {
   const count = orderedIds.length;
+
+  // Only one person in the split: they pay the whole amount, whatever the method.
+  if (count === 1 && SPLIT_METHODS.includes(method)) {
+    return { shares: [totalPaise], splitValues: [singleSplitValue(method, values, orderedIds[0])] };
+  }
 
   if (method === 'equal') {
     if (totalPaise < count) return { error: 'Amount is too small to split between these people.' };

@@ -92,6 +92,13 @@ export default function NewExpense({ editing = false }) {
   const totalPaise = toPaise(amount);
   const count = participantIds.length;
   const amountProblem = getAmountProblem(amount, totalPaise);
+  // The creator's own share is never paid, so at least one other person must be selected.
+  const payerCount = participantIds.filter((pid) => pid !== user.id).length;
+  const peopleProblem = count === 0
+    ? 'Select at least 1 person.'
+    : payerCount === 0
+      ? 'Select at least one person other than you: your own share is never paid.'
+      : '';
 
   // Each selected person's share, worked out with the same rules the server uses.
   // Creator first, so any leftover paise go to the creator (when they are in the split).
@@ -105,7 +112,9 @@ export default function NewExpense({ editing = false }) {
   if (isManual) values = manualAmounts;
   if (isWeighted) values = Object.fromEntries(ordered.map((pid) => [pid, weightOf(pid)]));
   if (isPercentage) values = percents;
-  const split = !amountProblem && count >= 2 ? calculateShares(splitMethod, totalPaise, ordered, values) : null;
+  const split = !amountProblem && count >= 1 ? calculateShares(splitMethod, totalPaise, ordered, values) : null;
+  // One person selected: they pay the whole amount, so no amounts / % need to be typed.
+  const single = Boolean(split?.single);
   const shares = split?.shares || null;
   const shareList = shares ? ordered.map((pid) => shares[pid]) : [];
   const isUneven = shareList.length > 1 && Math.max(...shareList) !== Math.min(...shareList);
@@ -115,7 +124,7 @@ export default function NewExpense({ editing = false }) {
   const leftPercent = isPercentage && split ? 10000 - split.percentUnits : 0;
   // The "must add up to the total" problem is shown by the tally line, not as a separate error.
   const splitProblem = split?.error && !split.sumOff ? split.error : '';
-  const canSubmit = !split?.error;
+  const canSubmit = !split?.error && !peopleProblem;
 
   function toggleParticipant(id) {
     setParticipantIds((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]));
@@ -125,7 +134,7 @@ export default function NewExpense({ editing = false }) {
     // Switching to manual with nothing typed yet: start from the equal split, so the
     // creator only has to adjust the amounts that differ.
     if (method === 'manual' && !ordered.some((pid) => String(manualAmounts[pid] ?? '').trim())) {
-      const equal = !amountProblem && count >= 2 ? calculateShares('equal', totalPaise, ordered).shares : null;
+      const equal = !amountProblem && count >= 1 ? calculateShares('equal', totalPaise, ordered).shares : null;
       if (equal) {
         setManualAmounts(Object.fromEntries(ordered.map((pid) => [pid, String(equal[pid] / 100)])));
       }
@@ -142,6 +151,12 @@ export default function NewExpense({ editing = false }) {
   // Only the selected people's values are sent.
   function splitValuesToSend() {
     if (!hasInputs) return undefined;
+    if (single) {
+      // The whole amount goes to the one person; send values that say so.
+      const only = ordered[0];
+      if (isManual) return { [only]: amount.trim() };
+      if (isPercentage) return { [only]: '100' };
+    }
     return Object.fromEntries(ordered.map((pid) => [pid, String(values[pid] ?? '').trim()]));
   }
 
@@ -150,7 +165,7 @@ export default function NewExpense({ editing = false }) {
     setError('');
 
     if (amountProblem) return setError(amountProblem);
-    if (count < 2) return setError('Select at least 2 people to split with.');
+    if (peopleProblem) return setError(peopleProblem);
     if (split?.error) return setError(split.error);
 
     setSaving(true);
@@ -285,7 +300,7 @@ export default function NewExpense({ editing = false }) {
                         {m.id === user.id && <span className="muted"> (you)</span>}
                       </span>
                     </label>
-                    {selected && isManual && (
+                    {selected && isManual && !single && (
                       <span className="share-input">
                         <span aria-hidden="true">₹</span>
                         <input inputMode="decimal" placeholder="0" autoComplete="off"
@@ -303,7 +318,7 @@ export default function NewExpense({ editing = false }) {
                           onChange={(e) => setWeights((w) => ({ ...w, [m.id]: e.target.value }))} />
                       </span>
                     )}
-                    {selected && isPercentage && (
+                    {selected && isPercentage && !single && (
                       <span className="share-input weight-input percent-input">
                         <input inputMode="decimal" placeholder="0" autoComplete="off"
                           aria-label={`Percentage for ${m.full_name}`}
@@ -312,7 +327,7 @@ export default function NewExpense({ editing = false }) {
                         <span aria-hidden="true">%</span>
                       </span>
                     )}
-                    {selected && !isManual && (
+                    {selected && (!isManual || single) && (
                       <span className="participant-share">
                         {shares && shares[m.id] !== undefined ? formatRupees(shares[m.id] / 100) : '–'}
                       </span>
@@ -321,9 +336,15 @@ export default function NewExpense({ editing = false }) {
                 );
               })}
             </ul>
-            {count < 2 && <p className="small field-hint is-error">Select at least 2 people.</p>}
+            {peopleProblem && <p className="small field-hint is-error">{peopleProblem}</p>}
             {splitProblem && <p className="small field-hint is-error">{splitProblem}</p>}
-            {isManual && split && (
+            {single && (
+              <p className="split-summary-line" aria-live="polite">
+                Only one person selected: <strong>{formatRupees(totalPaise / 100)}</strong>
+                {isPercentage ? ' (100%)' : ''} is assigned to them.
+              </p>
+            )}
+            {isManual && split && !single && (
               <p className={`split-tally ${leftPaise === 0 ? 'is-done' : leftPaise > 0 ? 'is-left' : 'is-over'}`}
                 aria-live="polite">
                 <span>Assigned {formatRupees(split.assigned / 100)} of {formatRupees(totalPaise / 100)}</span>
@@ -334,7 +355,7 @@ export default function NewExpense({ editing = false }) {
                 </strong>
               </p>
             )}
-            {isPercentage && split && (
+            {isPercentage && split && !single && (
               <p className={`split-tally ${leftPercent === 0 ? 'is-done' : leftPercent > 0 ? 'is-left' : 'is-over'}`}
                 aria-live="polite">
                 <span>Total {formatPercent(split.percentUnits)}% of 100%</span>
@@ -345,7 +366,7 @@ export default function NewExpense({ editing = false }) {
                 </strong>
               </p>
             )}
-            {isWeighted && shares && (
+            {isWeighted && shares && !single && (
               <p className="split-summary-line" aria-live="polite">
                 Total weight {split.totalWeight} · one weight {split.perWeightExact ? '=' : '≈'}{' '}
                 <strong>{formatRupees(split.perWeight / 100)}</strong>
@@ -355,7 +376,7 @@ export default function NewExpense({ editing = false }) {
                 )}
               </p>
             )}
-            {splitMethod === 'equal' && shares && (
+            {splitMethod === 'equal' && shares && !single && (
               <p className="split-summary-line" aria-live="polite">
                 {formatRupees(totalPaise / 100)} split equally between {count} people
                 {!isUneven && <> · <strong>{formatRupees(shareList[0] / 100)} each</strong></>}
@@ -373,7 +394,7 @@ export default function NewExpense({ editing = false }) {
             <p className="small muted">
               {editing
                 ? 'Changing the amount, the people or the split recalculates everyone\'s share.'
-                : 'Everyone selected, including you if you are selected, gets a pending share to pay. You can always see and manage expenses you create.'}
+                : 'Everyone selected except you gets a pending share to pay. If you include yourself, your share counts in the split but you never pay it. You can always see and manage expenses you create.'}
             </p>
             {error && <p className="form-error" role="alert">{error}</p>}
             <button className="btn btn-primary btn-block" type="submit" disabled={saving || !canSubmit}>

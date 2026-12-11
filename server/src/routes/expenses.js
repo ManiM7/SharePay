@@ -21,12 +21,17 @@ function parseIdList(value) {
 
 // Checks the fields shared by "create" and "edit".
 // Returns an error message, or '' when everything is valid.
-function checkExpenseFields(description, totalPaise, participantIds, splitMethod) {
+// creatorId: the person creating / editing. Their own share is never paid, so the split
+// needs at least one other person who pays.
+function checkExpenseFields(description, totalPaise, participantIds, splitMethod, creatorId) {
   if (description.length > 255) return 'Description can be at most 255 characters.';
   if (totalPaise === null) return 'Enter the amount as a number with up to 2 decimals, e.g. 2500 or 2500.50.';
   if (totalPaise <= 0) return 'Amount must be more than ₹0.';
   if (totalPaise > MAX_AMOUNT_PAISE) return 'Amount can be at most ₹10,00,000.';
-  if (!participantIds || participantIds.length < 2) return 'Select at least 2 people to split with.';
+  if (!participantIds || participantIds.length < 1) return 'Select at least 1 person to split with.';
+  if (!participantIds.some((id) => id !== creatorId)) {
+    return 'Select at least one person other than you: your own share is never paid.';
+  }
   if (!SPLIT_METHODS.includes(splitMethod)) return 'Choose a valid split method.';
   return '';
 }
@@ -103,7 +108,7 @@ router.post('/', async (req, res, next) => {
   if (!Number.isInteger(groupId) || groupId <= 0) {
     return res.status(400).json({ message: 'Choose a valid group.' });
   }
-  const problem = checkExpenseFields(description, totalPaise, participantIds, splitMethod);
+  const problem = checkExpenseFields(description, totalPaise, participantIds, splitMethod, req.user.id);
   if (problem) {
     return res.status(400).json({ message: problem });
   }
@@ -211,7 +216,7 @@ router.put('/:id', async (req, res, next) => {
   if (!Number.isInteger(expenseId) || expenseId <= 0) {
     return res.status(400).json({ message: 'Invalid expense id.' });
   }
-  const problem = checkExpenseFields(description, totalPaise, participantIds, splitMethod);
+  const problem = checkExpenseFields(description, totalPaise, participantIds, splitMethod, req.user.id);
   if (problem) {
     return res.status(400).json({ message: problem });
   }

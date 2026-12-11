@@ -53,6 +53,11 @@ export function creatorFirst(ids, creatorId) {
 // so the form can show how much is left to assign.
 export function calculateShares(method, totalPaise, orderedIds, values = {}) {
   const count = orderedIds.length;
+
+  // Only one person in the split: they pay the whole amount, whatever the method.
+  if (count === 1 && SPLIT_METHODS.some((m) => m.value === method)) {
+    return { shares: { [orderedIds[0]]: totalPaise }, single: true, assigned: totalPaise, percentUnits: 10000 };
+  }
   if (method === 'equal') {
     if (totalPaise < count) return { error: 'Amount is too small to split between these people.' };
     const list = splitEqually(totalPaise, count);
