@@ -11,11 +11,12 @@ const TYPE_STYLE = {
   group_removed: { label: 'Removed from group', symbol: <GroupIcon /> },
   payment_request: { label: 'Payment request', symbol: '₹' },
   payment_received: { label: 'Payment received', symbol: '✓' },
+  payment_marked: { label: 'Payment status updated', symbol: '✓' },
 };
 
 // Where tapping a notification takes you
 function linkFor(n) {
-  if (n.type === 'payment_received' && n.payment_id) return `/payments/${n.payment_id}`;
+  if ((n.type === 'payment_received' || n.type === 'payment_marked') && n.payment_id) return `/payments/${n.payment_id}`;
   if (n.expense_id) return `/expenses/${n.expense_id}`;
   if (n.group_id) return `/groups/${n.group_id}`;
   return '/';

@@ -15,14 +15,15 @@ router.get('/', async (req, res, next) => {
     const [shares, together, paidOut, toReceive, received, groups, sharedWithMe, tracking, activity,
       trackingTotals, balances, byGroup] =
       await Promise.all([
-        // 1. My own shares across all expenses
+        // 1. Shares I have to pay across all expenses (my own share of my own expenses
+        //    is 'own': nothing to pay, so it is left out)
         pool.query(
           `SELECT COALESCE(SUM(share_amount), 0)                                   AS total,
                   COALESCE(SUM(share_amount) FILTER (WHERE status = 'paid'), 0)    AS paid,
                   COALESCE(SUM(share_amount) FILTER (WHERE status = 'pending'), 0) AS pending,
                   COUNT(*) FILTER (WHERE status = 'pending')::int                  AS pending_count
              FROM expense_participants
-            WHERE user_id = $1`,
+            WHERE user_id = $1 AND status <> 'own'`,
           [userId]
         ),
 
@@ -75,7 +76,7 @@ router.get('/', async (req, res, next) => {
              JOIN expenses e       ON e.id = ep.expense_id
              JOIN expense_groups g ON g.id = e.group_id
              JOIN users u          ON u.id = e.created_by
-            WHERE ep.user_id = $1
+            WHERE ep.user_id = $1 AND ep.status <> 'own'
             ORDER BY (ep.status = 'pending') DESC, e.created_at DESC, e.id DESC
             LIMIT 6`,
           [userId]
@@ -84,7 +85,7 @@ router.get('/', async (req, res, next) => {
         // 8. Expenses I created (open ones first), with paid vs pending money and who is in the split
         pool.query(
           `SELECT e.id AS expense_id, COALESCE(e.title, e.description, 'Expense in ' || g.name) AS title, g.name AS group_name, e.total_amount,
-                  COUNT(ep.id)::int                                                     AS participant_count,
+                  COUNT(*) FILTER (WHERE ep.status <> 'own')::int                       AS participant_count,
                   COUNT(*) FILTER (WHERE ep.status = 'paid')::int                       AS paid_count,
                   COALESCE(SUM(ep.share_amount) FILTER (WHERE ep.status = 'paid'), 0)    AS paid_amount,
                   COALESCE(SUM(ep.share_amount) FILTER (WHERE ep.status = 'pending'), 0) AS pending_amount,
@@ -108,6 +109,7 @@ router.get('/', async (req, res, next) => {
                     COALESCE(e.title, e.description, 'Expense in ' || g.name) AS title, e.total_amount AS amount, g.name AS group_name,
                     creator.id AS actor_id, creator.full_name AS actor_name,
                     NULL::int AS other_id, NULL::text AS other_name,
+                    NULL::text AS method,
                     e.created_at AS happened_at
                FROM expenses e
                JOIN users creator    ON creator.id = e.created_by
@@ -120,6 +122,7 @@ router.get('/', async (req, res, next) => {
                     COALESCE(e.title, e.description, 'Expense in ' || g.name), p.amount, g.name,
                     payer.id, payer.full_name,
                     payee.id, payee.full_name,
+                    p.method,
                     p.paid_at
                FROM payments p
                JOIN expenses e       ON e.id = p.expense_id
@@ -184,7 +187,7 @@ router.get('/', async (req, res, next) => {
              FROM expense_participants ep
              JOIN expenses e       ON e.id = ep.expense_id
              JOIN expense_groups g ON g.id = e.group_id
-            WHERE ep.user_id = $1
+            WHERE ep.user_id = $1 AND ep.status <> 'own'
             GROUP BY g.id, g.name
             ORDER BY SUM(ep.share_amount) DESC, g.name
             LIMIT 6`,

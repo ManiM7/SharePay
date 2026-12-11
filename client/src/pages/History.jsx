@@ -143,7 +143,7 @@ function HistoryRow({ item }) {
           {item.is_creator
             ? 'Your own expense'
             : isPaid
-              ? `Paid to ${item.created_by_name}`
+              ? `Paid to ${item.created_by_name}${item.payment_method === 'manual' ? ' · Manual / Cash' : ''}`
               : `Owed to ${item.created_by_name}`}
         </span>
       </td>

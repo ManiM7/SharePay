@@ -53,6 +53,9 @@ export default function PayShare() {
   if (!myShare) {
     return <Problem text="You are not part of this expense, so there is nothing to pay." backTo={backTo} backLabel={expense.title} />;
   }
+  if (myShare.status === 'own') {
+    return <Problem text="This is your own expense, so you have nothing to pay." backTo={backTo} backLabel={expense.title} />;
+  }
   if (myShare.status === 'paid') {
     return <Problem text="Your share of this expense is already paid." backTo={backTo} backLabel={expense.title} />;
   }

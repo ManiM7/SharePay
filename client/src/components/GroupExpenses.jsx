@@ -51,7 +51,9 @@ export default function GroupExpenses({ groupId }) {
               </div>
               <div className="expense-amounts">
                 <strong className="amount">{formatRupees(e.total_amount)}</strong>
-                {e.my_share !== null ? (
+                {e.my_status === 'own' ? (
+                  <span className="tag tag-paid">You: {formatRupees(e.my_share)} own share</span>
+                ) : e.my_share !== null ? (
                   <span className={`tag ${e.my_status === 'paid' ? 'tag-paid' : 'tag-pending'}`}>
                     You: {formatRupees(e.my_share)} {e.my_status === 'paid' ? 'paid' : 'due'}
                   </span>

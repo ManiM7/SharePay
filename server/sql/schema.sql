@@ -48,7 +48,9 @@ CREATE TABLE expense_participants (
   split_value   NUMERIC(8,2)                 -- weight or percentage; NULL for equal/manual
                 CONSTRAINT expense_participants_split_value_check
                 CHECK (split_value IS NULL OR split_value > 0),
-  status        VARCHAR(10)   NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'paid')),
+  status        VARCHAR(10)   NOT NULL DEFAULT 'pending'
+                CONSTRAINT expense_participants_status_check
+                CHECK (status IN ('pending', 'paid', 'own')),  -- 'own': the creator's share, nothing to pay
   paid_at       TIMESTAMP,
   UNIQUE (expense_id, user_id)
 );
@@ -63,6 +65,8 @@ CREATE TABLE payments (
   amount           NUMERIC(10,2) NOT NULL CHECK (amount > 0),
   transaction_ref  VARCHAR(30)   NOT NULL UNIQUE,
   status           VARCHAR(10)   NOT NULL DEFAULT 'success' CHECK (status = 'success'),
+  method           VARCHAR(10)   NOT NULL DEFAULT 'online'   -- 'manual': cash / offline, marked by the creator
+                   CONSTRAINT payments_method_check CHECK (method IN ('online', 'manual')),
   paid_at          TIMESTAMP     NOT NULL DEFAULT NOW()
 );
 
@@ -71,7 +75,9 @@ CREATE TABLE notifications (
   id          SERIAL PRIMARY KEY,
   user_id     INTEGER      NOT NULL REFERENCES users(id),
   type        VARCHAR(20)  NOT NULL
-              CHECK (type IN ('group_added', 'group_removed', 'expense_created', 'payment_request', 'payment_received')),
+              CONSTRAINT notifications_type_check
+              CHECK (type IN ('group_added', 'group_removed', 'expense_created', 'payment_request',
+                              'payment_received', 'payment_marked')),
   message     VARCHAR(255) NOT NULL,
   group_id    INTEGER REFERENCES expense_groups(id) ON DELETE CASCADE,
   expense_id  INTEGER REFERENCES expenses(id) ON DELETE CASCADE,

@@ -888,6 +888,7 @@ textarea.input { font: inherit; }
 }
 .banner a { color: inherit; font-weight: 700; }
 .receipt-link { color: var(--ink-soft); font-weight: 600; }
+.mark-btn { align-self: flex-start; margin-top: 4px; }
 
 /* Pay screen */
 .pay-page { max-width: 480px; margin: 0 auto; }

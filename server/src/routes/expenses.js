@@ -46,6 +46,12 @@ function creatorFirst(participantIds, creatorId) {
   ];
 }
 
+// Status a new share starts with: the creator's own share is 'own' (no payment needed),
+// everyone else's is 'pending' until they pay.
+function shareStatus(userId, creatorId) {
+  return userId === creatorId ? 'own' : 'pending';
+}
+
 // Who may see an expense: the person who created it and the people in its split.
 // Other group members (people left out of the split) must not see it at all.
 // SQL condition for the expense alias `e` and the user id parameter `$n`:
@@ -151,13 +157,14 @@ router.post('/', async (req, res, next) => {
     const groupName = groupResult.rows[0].name;
     const label = expenseLabel(null, description, groupName);
 
-    // Every selected participant (the creator too, if selected) starts as pending
-    // and completes their own share with the Pay button.
+    // Every selected participant starts as pending and pays with the Pay button.
+    // The creator (if selected) keeps their share, but it is marked 'own': they paid
+    // the bill, so there is nothing for them to pay or for anyone to collect.
     for (let i = 0; i < ordered.length; i++) {
       await client.query(
         `INSERT INTO expense_participants (expense_id, user_id, share_amount, split_value, status)
-         VALUES ($1, $2, $3, $4, 'pending')`,
-        [expenseId, ordered[i], paiseToRupees(shares[i]), splitValues[i]]
+         VALUES ($1, $2, $3, $4, $5)`,
+        [expenseId, ordered[i], paiseToRupees(shares[i]), splitValues[i], shareStatus(ordered[i], req.user.id)]
       );
     }
 
@@ -300,7 +307,8 @@ router.put('/:id', async (req, res, next) => {
     );
     const label = expenseLabel(expense.title, description, expense.group_name);
 
-    // Split again. Only reached when nobody has paid, so every share here is still pending.
+    // Split again. Only reached when nobody has paid, so every share here is still pending
+    // (or 'own' for the creator).
     const notifications = [];
     if (resplit) {
 
@@ -329,8 +337,8 @@ router.put('/:id', async (req, res, next) => {
         } else {
           await client.query(
             `INSERT INTO expense_participants (expense_id, user_id, share_amount, split_value, status)
-             VALUES ($1, $2, $3, $4, 'pending')`,
-            [expenseId, userId, newShare, splitValues[i]]
+             VALUES ($1, $2, $3, $4, $5)`,
+            [expenseId, userId, newShare, splitValues[i], shareStatus(userId, expense.created_by)]
           );
         }
 
@@ -439,7 +447,7 @@ router.get('/group/:groupId', async (req, res, next) => {
       `SELECT e.id, COALESCE(e.title, e.description, 'Expense in ' || g.name) AS title,
               e.total_amount, e.created_at,
               e.created_by, u.full_name AS created_by_name,
-              COUNT(ep.id)::int                                        AS participant_count,
+              COUNT(*) FILTER (WHERE ep.status <> 'own')::int          AS participant_count,
               COUNT(*) FILTER (WHERE ep.status = 'paid')::int          AS paid_count,
               MAX(ep.share_amount) FILTER (WHERE ep.user_id = $2)      AS my_share,
               MAX(ep.status)       FILTER (WHERE ep.user_id = $2)      AS my_status
@@ -490,7 +498,7 @@ router.get('/:id', async (req, res, next) => {
     const participantsResult = await pool.query(
       `SELECT u.id, u.full_name, u.email,
               ep.share_amount, ep.split_value, ep.status, ep.paid_at,
-              p.id AS payment_id
+              p.id AS payment_id, p.method AS payment_method
          FROM expense_participants ep
          JOIN users u         ON u.id = ep.user_id
          LEFT JOIN payments p ON p.participant_id = ep.id

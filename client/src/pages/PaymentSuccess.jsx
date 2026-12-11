@@ -30,7 +30,8 @@ export default function PaymentSuccess() {
 
   const justPaid = location.state?.justPaid;
   const iPaid = payment.payer_id === user.id;
-  const ownShare = payment.payer_id === payment.payee_id; // creator paid their own share
+  const ownShare = payment.payer_id === payment.payee_id; // creator paid their own share (older expenses)
+  const manual = payment.method === 'manual'; // cash / offline, marked paid by the creator
 
   return (
     <section className="pay-page">
@@ -42,7 +43,7 @@ export default function PaymentSuccess() {
               <path d="M15 27 l7 7 l15 -16" />
             </svg>
           </span>
-          <h1>{justPaid ? 'Payment successful' : 'Payment receipt'}</h1>
+          <h1>{justPaid ? 'Payment successful' : manual ? 'Cash payment record' : 'Payment receipt'}</h1>
           <p className="receipt-amount">{formatRupees(payment.amount)}</p>
           <p className="muted">
             {ownShare ? 'Your own share' : iPaid ? `Paid to ${payment.payee_name}` : `Received from ${payment.payer_name}`}
@@ -54,7 +55,7 @@ export default function PaymentSuccess() {
           <div><dt>Group</dt><dd>{payment.group_name}</dd></div>
           <div><dt>From</dt><dd>{payment.payer_name}</dd></div>
           <div><dt>To</dt><dd>{payment.payee_name}</dd></div>
-          <div><dt>Payment</dt><dd>Simulated (demo)</dd></div>
+          <div><dt>Payment</dt><dd>{manual ? 'Manual / Cash (marked by the expense creator)' : 'Simulated (demo)'}</dd></div>
           <div><dt>Date</dt><dd>{formatDateTime(payment.paid_at)}</dd></div>
           <div><dt>Transaction ID</dt><dd className="txn-ref">{payment.transaction_ref}</dd></div>
         </dl>

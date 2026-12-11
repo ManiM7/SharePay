@@ -1,5 +1,6 @@
 // Payment history API: GET /api/history
-// Returns every share the logged-in user has in any expense, newest first,
+// Returns every share the logged-in user has to pay in any expense, newest first
+// (their own share of expenses they created is 'own' and has nothing to pay, so it is left out),
 // plus totals for pending and paid shares.
 const express = require('express');
 const pool = require('../db');
@@ -17,13 +18,13 @@ router.get('/', async (req, res, next) => {
               (e.created_by = ep.user_id) AS is_creator,
               g.id AS group_id, g.name AS group_name,
               (SELECT COUNT(*) FROM expense_participants x WHERE x.expense_id = e.id)::int AS participant_count,
-              p.id AS payment_id, p.transaction_ref
+              p.id AS payment_id, p.transaction_ref, p.method AS payment_method
          FROM expense_participants ep
          JOIN expenses e        ON e.id = ep.expense_id
          JOIN expense_groups g  ON g.id = e.group_id
          JOIN users creator     ON creator.id = e.created_by
          LEFT JOIN payments p   ON p.participant_id = ep.id
-        WHERE ep.user_id = $1
+        WHERE ep.user_id = $1 AND ep.status <> 'own'
         ORDER BY COALESCE(ep.paid_at, e.created_at) DESC, e.id DESC`,
       [req.user.id]
     );

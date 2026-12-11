@@ -19,15 +19,37 @@ export default function ExpenseDetail() {
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState('');
+  const [markingId, setMarkingId] = useState(null); // person whose manual status is being saved
+  const [markMessage, setMarkMessage] = useState(null); // { type: 'success' | 'error', text }
+
+  function loadExpense() {
+    return api(`/expenses/${id}`).then((data) => {
+      setExpense(data.expense);
+      setParticipants(data.participants);
+    });
+  }
 
   useEffect(() => {
-    api(`/expenses/${id}`)
-      .then((data) => {
-        setExpense(data.expense);
-        setParticipants(data.participants);
-      })
-      .catch((err) => setError(err.message));
+    loadExpense().catch((err) => setError(err.message));
   }, [id]);
+
+  // Creator only: mark a share as paid (cash / offline) or back to not paid.
+  async function handleMark(person, paid) {
+    setMarkingId(person.id);
+    setMarkMessage(null);
+    try {
+      const data = await api('/payments/manual', {
+        method: 'PUT',
+        body: { expense_id: expense.id, user_id: person.id, paid },
+      });
+      await loadExpense();
+      setMarkMessage({ type: 'success', text: data.message });
+    } catch (err) {
+      setMarkMessage({ type: 'error', text: err.message });
+    } finally {
+      setMarkingId(null);
+    }
+  }
 
   if (error) {
     return (
@@ -43,12 +65,16 @@ export default function ExpenseDetail() {
   const pending = participants.filter((p) => p.status === 'pending');
   const paidAmount = paid.reduce((sum, p) => sum + Number(p.share_amount), 0);
   const pendingAmount = pending.reduce((sum, p) => sum + Number(p.share_amount), 0);
+  // People who have to pay: everyone except the creator, whose own share is 'own'
+  const payerCount = paid.length + pending.length;
   const isCreator = expense.created_by === user.id;
   const shareAmounts = participants.map((p) => Number(p.share_amount));
   const sameShare = shareAmounts.every((s) => s === shareAmounts[0]);
   const method = SPLIT_METHODS.find((m) => m.value === expense.split_method) || SPLIT_METHODS[0];
   const sharedWith = participants.filter((p) => p.id !== expense.created_by).length;
   const myShare = participants.find((p) => p.id === user.id);
+  // Only the creator can mark cash payments, and not once the group is deleted.
+  const canMark = isCreator && !expense.group_deleted;
 
   async function handleDelete() {
     setDeleting(true);
@@ -146,10 +172,16 @@ export default function ExpenseDetail() {
       )}
 
       {/* My own share: pay button when pending, receipt link when paid */}
+      {myShare && myShare.status === 'own' && (
+        <p className="form-note banner">
+          Your own share is {formatRupees(myShare.share_amount)}. You paid this bill, so there is nothing
+          for you to pay: you collect the other shares.
+        </p>
+      )}
       {myShare && myShare.status === 'pending' && (
         <div className="pay-callout">
           <p>
-            {isCreator ? 'Your own share' : <>You owe <strong>{expense.created_by_name}</strong></>}
+            You owe <strong>{expense.created_by_name}</strong>
             <span className="pay-callout-amount">{formatRupees(myShare.share_amount)}</span>
           </p>
           <Link to={`/expenses/${expense.id}/pay`} className="btn btn-pay">
@@ -187,13 +219,19 @@ export default function ExpenseDetail() {
           )}
         </div>
         <div className="split-summary-progress">
-          <ProgressBar value={paid.length} max={participants.length} label="Payment progress" />
+          <ProgressBar value={paid.length} max={payerCount} label="Payment progress" />
           <p>
-            <strong>{paid.length} of {participants.length} paid</strong>
+            <strong>{paid.length} of {payerCount} paid</strong>
             <span className="muted"> · {formatRupees(paidAmount)} collected, {formatRupees(pendingAmount)} pending</span>
           </p>
         </div>
       </div>
+
+      {markMessage && (
+        <p className={markMessage.type === 'error' ? 'form-error' : 'form-success'} role="status">
+          {markMessage.text}
+        </p>
+      )}
 
       <div className="status-columns">
         <StatusList
@@ -202,6 +240,9 @@ export default function ExpenseDetail() {
           creatorId={expense.created_by}
           userId={user.id}
           splitMethod={expense.split_method}
+          canMark={canMark}
+          markingId={markingId}
+          onMark={handleMark}
           empty="Everyone has paid."
         />
         <StatusList
@@ -211,6 +252,9 @@ export default function ExpenseDetail() {
           userId={user.id}
           splitMethod={expense.split_method}
           showReceipts={isCreator}
+          canMark={canMark}
+          markingId={markingId}
+          onMark={handleMark}
           empty="No payments yet."
         />
       </div>
@@ -220,7 +264,10 @@ export default function ExpenseDetail() {
 
 // showReceipts: the expense creator can open the receipt of every payment they received.
 // splitMethod: weighted / percentage splits show each person's weight or % next to their amount.
-function StatusList({ title, people, creatorId, userId, empty, splitMethod, showReceipts = false }) {
+// canMark / onMark: the creator's Paid / Not paid control for cash payments. Online payments
+// can't be undone, so "Mark not paid" only appears on manual ones.
+function StatusList({ title, people, creatorId, userId, empty, splitMethod, showReceipts = false,
+  canMark = false, markingId = null, onMark }) {
   const isPaid = title === 'Paid';
   return (
     <div className={`panel status-list ${isPaid ? 'is-paid' : 'is-pending'}`}>
@@ -239,10 +286,23 @@ function StatusList({ title, people, creatorId, userId, empty, splitMethod, show
               </strong>
               <span className="muted small">
                 {isPaid ? `Paid on ${formatDate(p.paid_at)}` : p.email}
+                {isPaid && (p.payment_method === 'manual' ? ' · Manual / Cash' : ' · Online')}
                 {p.id === creatorId && ', created this expense'}
               </span>
               {p.payment_id && (showReceipts || p.id === userId) && (
                 <Link to={`/payments/${p.payment_id}`} className="small receipt-link">View receipt</Link>
+              )}
+              {canMark && !isPaid && (
+                <button type="button" className="btn btn-ghost btn-small mark-btn"
+                  onClick={() => onMark(p, true)} disabled={markingId !== null}>
+                  {markingId === p.id ? 'Saving…' : 'Mark as paid (cash)'}
+                </button>
+              )}
+              {canMark && isPaid && p.payment_method === 'manual' && (
+                <button type="button" className="btn btn-ghost btn-small mark-btn"
+                  onClick={() => onMark(p, false)} disabled={markingId !== null}>
+                  {markingId === p.id ? 'Saving…' : 'Mark as not paid'}
+                </button>
               )}
             </div>
             <span className="status-amount">

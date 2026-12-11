@@ -1,6 +1,4 @@
-// Money and splitting helpers used by the expense routes.
-// Everything works in paise (whole numbers), never in rupees with decimals,
-// so there are no floating point mistakes like 0.1 + 0.2 = 0.30000000000000004.
+
 
 const SPLIT_METHODS = ['equal', 'manual', 'weighted', 'percentage'];
 
@@ -17,10 +15,7 @@ function paiseToRupees(paise) {
   return (paise / 100).toFixed(2);
 }
 
-// Splits a total (in paise) equally between `count` people.
-// Any leftover paise are given one each to the first people in the list,
-// so the shares always add up exactly to the total.
-// Example: 100000 paise (₹1000) / 3 -> [33334, 33333, 33333]
+
 function splitEqually(totalPaise, count) {
   const base = Math.floor(totalPaise / count);
   const remainder = totalPaise - base * count;
@@ -29,11 +24,7 @@ function splitEqually(totalPaise, count) {
 
 const MAX_WEIGHT = 1000;
 
-// Splits a total (in paise) in proportion to whole-number units (weights or percentages
-// in hundredths). Each person first gets the rounded-down part; the paise left over go
-// one each to the people with the largest remainders (ties: earlier in the list, i.e. the
-// creator first). Same input always gives the same result, and the shares add up exactly.
-// Example: 200000 paise with units [200, 100, 100, 100] -> [80000, 40000, 40000, 40000]
+
 function splitByUnits(totalPaise, units) {
   const unitTotal = units.reduce((sum, u) => sum + u, 0);
   const shares = units.map((u) => Math.floor((totalPaise * u) / unitTotal));
@@ -53,13 +44,6 @@ function formatPaise(paise) {
   return `${sign}₹${rupees}${rest ? '.' + String(rest).padStart(2, '0') : ''}`;
 }
 
-// Works out every person's share for the chosen split method.
-//   method      - one of SPLIT_METHODS
-//   totalPaise  - the expense total in paise
-//   orderedIds  - user ids in the split, creator first
-//   values      - { [userId]: text } entered per person
-//                 (manual: amount in ₹, weighted: weight, percentage: % of the total)
-// Returns { shares: [paise, ...], splitValues: [number|null, ...] } in the order of
 // orderedIds, or { error: 'message' }.
 function calculateShares(method, totalPaise, orderedIds, values) {
   const count = orderedIds.length;

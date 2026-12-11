@@ -315,9 +315,10 @@ function describeActivity(a, myId) {
   const actor = a.actor_id === myId ? 'You' : a.actor_name;
   if (a.type === 'payment') {
     if (a.actor_id === a.other_id) return `${actor} paid ${a.actor_id === myId ? 'your' : 'their'} own share of ${a.title}`;
+    const cash = a.method === 'manual' ? ' (cash)' : '';
     return a.actor_id === myId
-      ? `You paid ${a.other_name} for ${a.title}`
-      : `${actor} paid you for ${a.title}`;
+      ? `You paid ${a.other_name} for ${a.title}${cash}`
+      : `${actor} paid you for ${a.title}${cash}`;
   }
   return `${actor} added ${a.title}`;
 }
