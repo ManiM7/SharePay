@@ -350,7 +350,10 @@ export default function NewExpense({ editing = false }) {
                     })()}
                     {selected && (!isManual || single) && (
                       <span className="participant-share">
-                        {shares && shares[m.id] !== undefined ? formatRupees(shares[m.id] / 100) : '–'}
+                        {/* Percentage with one person: show their 100% instead of the ₹ amount */}
+                        {single && isPercentage
+                          ? '100%'
+                          : shares && shares[m.id] !== undefined ? formatRupees(shares[m.id] / 100) : '–'}
                       </span>
                     )}
                   </li>
@@ -361,8 +364,11 @@ export default function NewExpense({ editing = false }) {
             {splitProblem && <p className="small field-hint is-error">{splitProblem}</p>}
             {single && (
               <p className="split-summary-line" aria-live="polite">
-                Only one person selected: <strong>{formatRupees(totalPaise / 100)}</strong>
-                {isPercentage ? ' (100%)' : ''} is assigned to them.
+                Only one person selected:{' '}
+                {isPercentage
+                  ? <><strong>100%</strong> ({formatRupees(totalPaise / 100)})</>
+                  : <strong>{formatRupees(totalPaise / 100)}</strong>}
+                {' '}is assigned to them.
               </p>
             )}
             {isManual && split && !single && (

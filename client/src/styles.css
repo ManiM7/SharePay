@@ -726,6 +726,9 @@ textarea.input { font: inherit; }
   font-variant-numeric: tabular-nums;
 }
 
+/* Manual split: an empty box shares the rest automatically; its amount shows as the placeholder */
+.share-input.is-auto { border-style: dashed; }
+.share-input.is-auto input::placeholder { color: var(--leaf); opacity: 1; }
 .weight-input { width: 78px; }
 .percent-input { width: 92px; }
 .participant-list.has-inputs .participant-share { min-width: 72px; text-align: right; }
